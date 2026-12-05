@@ -4,7 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val keys = Properties().apply { rootProject.file("key.properties").inputStream().use { load(it) } }
+val ciUnsignedRelease = providers.gradleProperty("ciUnsignedRelease").orNull == "true"
+val keys = Properties().apply {
+    if (!ciUnsignedRelease) rootProject.file("key.properties").inputStream().use { load(it) }
+}
 android {
     namespace = "com.red.note"
     compileSdk = 36
@@ -12,14 +15,14 @@ android {
         applicationId = "com.red.note"
         minSdk = 24
         targetSdk = 36
-        versionCode = 107
-        versionName = "1.1.39"
+        versionCode = 109
+        versionName = "1.1.41"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     signingConfigs {
-        create("release") {
+        if (!ciUnsignedRelease) create("release") {
             storeFile = rootProject.file(System.getenv("REDNOTE_STORE_FILE") ?: keys.getProperty("storeFile"))
             storeType = System.getenv("REDNOTE_STORE_TYPE") ?: keys.getProperty("storeType", "BKS")
             storePassword = keys.getProperty("storePassword")
@@ -28,7 +31,7 @@ android {
         }
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
-    buildTypes { release { signingConfig = signingConfigs.getByName("release"); isMinifyEnabled = false } }
+    buildTypes { release { signingConfig = signingConfigs.findByName("release"); isMinifyEnabled = false } }
 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 dependencies {
@@ -80,3 +83,4 @@ val verifyComposeAlignment by tasks.registering {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyComposeAlignment) }
+

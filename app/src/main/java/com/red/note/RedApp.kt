@@ -118,6 +118,7 @@ internal fun DiscoveryPage(
     state: RedState,
     open: (Note) -> Unit,
     profile: (Map<String, Any?>) -> Unit,
+    readingBars: ReadingBars? = null,
     toolbar: @Composable () -> Unit,
 ) {
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -160,6 +161,7 @@ internal fun DiscoveryPage(
     FrostedDiscoveryLayout(
         state,
         headerHeight,
+        readingBars = readingBars,
         body = {
             key(selected) {
                 NoteFeed(
@@ -170,6 +172,7 @@ internal fun DiscoveryPage(
                     open,
                     profile,
                     topPadding = headerHeight,
+                    readingBars = readingBars,
                 )
             }
         },
@@ -231,6 +234,7 @@ internal fun NoteFeed(
     viewCounts: JSONObject = JSONObject(),
     compact: Boolean = false,
     topPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    readingBars: ReadingBars? = null,
     showViews: Boolean = false,
 ) {
     val activity = LocalContext.current as? MainActivity
@@ -404,7 +408,7 @@ internal fun NoteFeed(
     ) {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            modifier = Modifier.offset {
+            modifier = Modifier.readingScroll(readingBars).offset {
                 IntOffset(
                     0,
                     (pullState.distanceFraction * PullToRefreshDefaults.PositionalThreshold.toPx()).roundToInt(),
@@ -971,3 +975,4 @@ private fun EmptyContent(title: String) {
         Spacer(Modifier.height(16.dp))
     }
 }
+

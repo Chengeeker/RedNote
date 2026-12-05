@@ -64,6 +64,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
         var owner by rememberSaveable { mutableStateOf("") }
         var ownerReady by remember { mutableStateOf(false) }
         var tab by rememberSaveable { mutableIntStateOf(0) }
+        val homeBars = rememberReadingBars(state.epoch, tab == 0)
         val captureBottom =
             tab != 3 &&
                 state.preferences.bool("floating", true) &&
@@ -430,6 +431,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                             state,
                                                                             note,
                                                                             profile,
+                                                                            readingBars = homeBars,
                                                                         ) {
                                                                             DiscoveryToolbar(
                                                                                 state,
@@ -488,7 +490,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                             BottomBar(
                                                                 state,
                                                                 tab,
-                                                                measureBottomBar,
+                                                                measureBottomBar.readingSlide(homeBars, top = false),
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
                                                                 else tab = it
@@ -504,7 +506,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                             BottomBar(
                                                                 state,
                                                                 tab,
-                                                                measureBottomBar,
+                                                                measureBottomBar.readingSlide(homeBars, top = false),
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
                                                                 else tab = it
@@ -883,3 +885,4 @@ internal fun BottomBar(
             }
         }
 }
+

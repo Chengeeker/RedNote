@@ -21,6 +21,7 @@ import kotlin.math.ceil
 internal fun FrostedDiscoveryLayout(
     state: RedState,
     height: Dp,
+    readingBars: ReadingBars? = null,
     body: @Composable () -> Unit,
     base: Color = LocalScaffoldColor.current,
     border: Color = MaterialTheme.colorScheme.outlineVariant,
@@ -33,6 +34,8 @@ internal fun FrostedDiscoveryLayout(
     val legacy = Build.VERSION.SDK_INT < 31
     val sceneColor = LocalScaffoldColor.current
     val tint = base.copy(alpha = .45f)
+    val glass = readingHeaderGlass(source, { backdrop.origin }, base, state.preferences.bool("liquidGlass"),
+        state.preferences.bool("translucentNavigationGlass"))
 
     Box {
         Box(
@@ -54,7 +57,7 @@ internal fun FrostedDiscoveryLayout(
         }
 
         Box(
-            Modifier.fillMaxWidth().height(height).clipToBounds().drawWithCache {
+            Modifier.fillMaxWidth().height(height).readingSlide(readingBars, top = true).clipToBounds().then(glass ?: Modifier.drawWithCache {
                 val sigma = 20.dp.toPx()
                 val clipHeight = size.height
                 if (!legacy) {
@@ -79,13 +82,13 @@ internal fun FrostedDiscoveryLayout(
                         size = Size(size.width, borderWidth),
                     )
                 }
-            }
+            })
         ) {
-            if (legacy)
+            if (legacy && glass == null)
                 CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
                     GlassDecoration(state, Modifier.matchParentSize(), kind = 4, headerTint = tint)
                 }
-            Box(
+            if (glass == null) Box(
                 Modifier.matchParentSize().drawWithCache {
                     val fade =
                         Brush.verticalGradient(
@@ -99,3 +102,4 @@ internal fun FrostedDiscoveryLayout(
         }
     }
 }
+

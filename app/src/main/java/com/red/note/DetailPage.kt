@@ -294,11 +294,17 @@ internal fun DetailPage(
         )
             loadComments()
     }
+    val readingBars = rememberReadingBars(note.id, !editor)
+    val headerColor = LocalScaffoldColor.current
+    val glass = readingHeaderGlass(layer, { backdrop.origin }, headerColor, state.preferences.bool("liquidGlass"),
+        state.preferences.bool("translucentNavigationGlass"))
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
-            Column {
+            Box(Modifier.fillMaxSize()) {
+                val header: @Composable () -> Unit = {
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp),
+                    Modifier.fillMaxWidth().height(52.dp).readingSlide(readingBars, top = true)
+                        .then(glass ?: readingHeaderFrost(layer, { backdrop.origin }, headerColor)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlyphButton("arrow_back", "返回", action = back)
@@ -364,17 +370,18 @@ internal fun DetailPage(
                         }
                     }
                 }
-                Box(Modifier.weight(1f)) {
+                }
+                Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier =
-                            Modifier.onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+                            Modifier.readingScroll(readingBars).onGloballyPositioned { backdrop.origin = it.positionInRoot() }
                                 .drawWithContent {
                                     layer.record { this@drawWithContent.drawContent() }
                                     drawLayer(layer)
                                     backdrop.revision++
                                 },
                         state = list,
-                        contentPadding = PaddingValues(bottom = 100.dp),
+                        contentPadding = PaddingValues(top = 52.dp, bottom = 100.dp),
                     ) {
                         if (urls.isNotEmpty())
                             item {
@@ -839,6 +846,7 @@ internal fun DetailPage(
                         }
                     }
                 }
+                header()
             }
         }
         if (editor)
@@ -904,3 +912,4 @@ private fun DetailCapsule(state: RedState, modifier: Modifier, content: @Composa
         }
     }
 }
+

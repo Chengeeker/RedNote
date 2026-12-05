@@ -28,7 +28,7 @@ import com.kyant.backdrop.highlight.Highlight
 import kotlin.math.roundToInt
 
 // Reuse the page's existing GPU recording; never capture the navigation into its own source.
-private class NavigationBackdrop(
+internal class NavigationBackdrop(
     val source: GlassBackdrop,
     val color: Color,
 ) : Backdrop {
@@ -152,3 +152,4 @@ internal fun BackdropNavigation(
         }
     }
 }
+
