@@ -167,11 +167,10 @@ class MainActivity : ComponentActivity() {
         profileReturns.clear()
     }
 
-    internal fun openLogin(verify: Boolean = false) {
+    internal fun openLogin(verificationUrl: String? = null) {
         if (loginBusy) return
         creatorStats?.cancel()
-        val url = state.runtime.verificationPageUrl()
-        if (verify && !VerificationPageUrl.isTrusted(url)) {
+        if (verificationUrl != null && !VerificationPageUrl.isTrusted(verificationUrl)) {
             state.message = "暂无可用验证入口，请重试原请求"
             return
         }
@@ -179,8 +178,8 @@ class MainActivity : ComponentActivity() {
         try {
             login.launch(
                 Intent(this, LoginActivity::class.java)
-                    .putExtra("manual_verification", verify)
-                    .putExtra("verification_url", if (verify) url else "")
+                    .putExtra("manual_verification", verificationUrl != null)
+                    .putExtra("verification_url", verificationUrl.orEmpty())
             )
         } catch (e: Exception) {
             loginBusy = false
@@ -216,3 +215,4 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+

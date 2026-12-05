@@ -36,25 +36,25 @@ class GlassStyleSettingsTest {
                 }
             }
         }
-        compose.onNodeWithText("底栏玻璃样式").performScrollTo().performClick()
+        compose.onNodeWithText("液态玻璃样式").performScrollTo().performClick()
         compose.onNode(hasText("通透磨砂") and hasAnyAncestor(isDialog())).assertIsSelected()
         assertTrue(compose.onNode(hasText("通透磨砂") and hasAnyAncestor(isDialog())).fetchSemanticsNode().boundsInRoot.top < compose.onNode(hasText("经典玻璃") and hasAnyAncestor(isDialog())).fetchSemanticsNode().boundsInRoot.top)
-        compose.onNode(hasText("通透磨砂") and hasText("底色更厚实，可读性更高")).assertIsDisplayed()
-        compose.onNode(hasText("经典玻璃") and hasText("更多背景透出，对比度更低")).assertIsDisplayed()
+        compose.onNodeWithText("底色更厚实，可读性更高").assertDoesNotExist()
+        compose.onNodeWithText("更多背景透出，对比度更低").assertDoesNotExist()
         compose.onNode(hasText("经典玻璃") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(Preferences(app).bool("translucentNavigationGlass", false)) }
         compose.onNodeWithText("经典玻璃").assertIsDisplayed()
         compose.runOnUiThread { state.preferences.set("liquidGlass", false) }
-        compose.onNodeWithText("底栏玻璃样式").assertDoesNotExist()
+        compose.onNodeWithText("液态玻璃样式").assertDoesNotExist()
         compose.runOnUiThread {
             state.preferences.set("liquidGlass", true)
             state.preferences.set("theme", 2)
         }
-        compose.onNodeWithText("底栏玻璃样式").performScrollTo().performClick()
+        compose.onNodeWithText("液态玻璃样式").performScrollTo().performClick()
         compose.onNode(hasText("经典玻璃") and hasAnyAncestor(isDialog())).assertIsSelected()
         compose.onNode(hasText("通透磨砂") and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle { assertFalse(Preferences(app).bool("translucentNavigationGlass", false)) }
         compose.runOnUiThread { state.preferences.set("floating", false) }
-        compose.onNodeWithText("底栏玻璃样式").assertDoesNotExist()
+        compose.onNodeWithText("液态玻璃样式").assertDoesNotExist()
     }
 }

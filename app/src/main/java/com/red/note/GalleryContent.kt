@@ -477,6 +477,7 @@ internal fun GalleryControl(
     action: () -> Unit,
 ) {
     val liquid = state.preferences.bool("liquidGlass")
+    val translucent = state.preferences.bool("translucentNavigationGlass", false)
     val density = LocalDensity.current
     val view = LocalView.current
     if (!liquid) {
@@ -582,6 +583,7 @@ internal fun GalleryControl(
                 Modifier.fillMaxSize(),
                 1,
                 touch = press.coerceIn(0f, 1f),
+                translucent = translucent,
             )
             Glyph(icon, null, 22.dp, Color.White.copy(alpha = if (enabled) 1f else .38f))
         }

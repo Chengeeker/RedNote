@@ -252,9 +252,7 @@ class LoginActivity: Activity() {
                 handler.post {
                     if (!closed) {
                         val failure = e as? ApiFailure
-                        val code = failure?.details?.get("http") ?: failure?.details?.get("businessCode")
-                        status.text = (failure?.message ?: "登录校验未通过；原有会话保持不变。") +
-                            (code?.let { "（状态 $it）" } ?: "")
+                        status.text = failure?.message ?: "登录校验未通过；原有会话保持不变。"
                         confirm.isEnabled = true
                     }
                 }

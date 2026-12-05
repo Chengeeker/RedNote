@@ -202,11 +202,8 @@ class ColdUiTest {
         compose.onNodeWithText("自动匹配系统深色/浅色设置").assertDoesNotExist()
         compose.onNodeWithText("动态取色", useUnmergedTree = true).assertExists()
         val firstColor = compose.onNodeWithText("经典红", useUnmergedTree = true).performScrollTo()
-        val colorTitle = compose.onNodeWithText("Material 3 预置主题色", useUnmergedTree = true)
-        Assert.assertTrue(
-            firstColor.fetchSemanticsNode().boundsInRoot.top -
-                colorTitle.fetchSemanticsNode().boundsInRoot.bottom < 20f
-        )
+        compose.onNodeWithText("Material 3 预置主题色").assertDoesNotExist()
+        Assert.assertTrue(firstColor.fetchSemanticsNode().boundsInRoot.height > 0f)
         fun style(text: String): androidx.compose.ui.text.TextStyle {
             compose.onNodeWithText(text, useUnmergedTree = true).performScrollTo()
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()

@@ -55,27 +55,26 @@ internal fun AppearanceSection(title: String, content: @Composable ColumnScope.(
 }
 
 @Composable
-private fun AppearanceRow(title: String, modifier: Modifier, summary: String = "",
+private fun AppearanceRow(title: String, modifier: Modifier,
     leading: @Composable () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp)
-        .heightIn(min = if (summary.isEmpty()) 56.dp else 72.dp), verticalAlignment = Alignment.CenterVertically) {
+        .heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         leading()
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 21.6.sp), color = colors.onSurface)
-            if (summary.isNotEmpty()) Text(summary, fontSize = 14.sp, lineHeight = 19.6.sp, color = colors.onSurfaceVariant)
         }
         if (trailing != null) { Spacer(Modifier.width(16.dp)); trailing() }
     }
 }
 
 @Composable
-internal fun AppearanceToggle(title: String, icon: String, value: Boolean, summary: String = "",
+internal fun AppearanceToggle(title: String, icon: String, value: Boolean,
     enabled: Boolean = true, change: (Boolean) -> Unit) {
     val action = appearanceAction { change(!value) }
     AppearanceRow(title, Modifier.toggleable(value, enabled = enabled, role = Role.Switch,
-        interactionSource = null, indication = null, onValueChange = { action() }).padding(vertical = 3.dp), summary,
+        interactionSource = null, indication = null, onValueChange = { action() }).padding(vertical = 3.dp),
         leading = { AppearanceGlyph(icon, MaterialTheme.colorScheme.primary) },
         trailing = { Switch(value, null, modifier = Modifier.padding(horizontal = 4.dp), enabled = enabled) })
 }
@@ -104,8 +103,6 @@ internal fun AppearancePalette(dynamic: Boolean, onDynamic: (Boolean) -> Unit, s
         Spacer(Modifier.height(8.dp))
         AppearanceToggle("动态取色", "auto_awesome", dynamic && supportsDynamic, enabled = enabled && supportsDynamic, change = onDynamic)
         if (!dynamic || !supportsDynamic) {
-            Text("Material 3 预置主题色", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 10.dp),
-                fontSize = 14.sp, color = colors.onSurfaceVariant)
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 names.forEachIndexed { index, title ->

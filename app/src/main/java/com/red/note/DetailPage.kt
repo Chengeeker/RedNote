@@ -889,6 +889,7 @@ internal fun DetailCommentPrompt() {
 @Composable
 private fun DetailCapsule(state: RedState, modifier: Modifier, content: @Composable () -> Unit) {
     val glass = state.preferences.bool("liquidGlass")
+    val translucent = state.preferences.bool("translucentNavigationGlass", false)
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
     Surface(
         modifier,
@@ -907,7 +908,7 @@ private fun DetailCapsule(state: RedState, modifier: Modifier, content: @Composa
         shadowElevation = if (glass) 0.dp else 2.dp,
     ) {
         Box {
-            if (glass) GlassDecoration(state, Modifier.matchParentSize())
+            if (glass) GlassDecoration(state, Modifier.matchParentSize(), translucent = translucent)
             content()
         }
     }

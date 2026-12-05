@@ -49,9 +49,9 @@ internal class GlassOptics(context: Context) {
         val rgb =
             if (lens) {
                 if (dark) 1f else 0f
-            } else {
-                if (dark || kind == 1) 0f else if (translucent && kind == 0) 245f / 255 else 1f
-            }
+            } else if (kind == 1 || dark) 0f
+            else if (translucent && (kind == 0 || kind == 3)) 245f / 255
+            else 1f
         shader.apply {
             setFloatUniform("uSize", size.width, size.height)
             setFloatUniform("shape", shape.center.x, shape.center.y, shape.width, shape.height)
@@ -62,11 +62,13 @@ internal class GlassOptics(context: Context) {
                 rgb,
                 rgb,
                 rgb,
-                (if (lens) {
-                    if (dark) 38f / 255 else 24f / 255
-                } else {
-                    if (kind == 0) { if (translucent) { if (dark) .4f else .42f } else 240f / 255 }
-                    else if (dark || kind == 1) .4f else 240f / 255
+                (when {
+                    lens -> if (dark) 38f / 255 else 24f / 255
+                    kind == 0 -> if (translucent) { if (dark) .4f else .42f } else 240f / 255
+                    kind == 1 -> if (translucent) .4f else .75f
+                    kind == 3 -> if (translucent) { if (dark) .4f else .42f } else .75f
+                    dark -> .4f
+                    else -> 240f / 255
                 }) * fade,
             )
             setFloatUniform(
@@ -127,6 +129,7 @@ internal fun GlassDecorationGpu(
     dark: Boolean,
     sceneColor: Color,
     touch: Float,
+    translucent: Boolean,
     onFailure: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -148,9 +151,10 @@ internal fun GlassDecorationGpu(
                     val dimensions = IntSize(size.width.roundToInt(), size.height.roundToInt())
                     val d = density
                     val shape = Rect(20 * d, 15 * d, size.width - 20 * d, size.height - 15 * d)
-                    val radius = ((if (kind == 1) 2f else 1.5f) * d - .5f) / .57735f
+                    val blur = if (translucent && !dark && kind == 3) 6f else if (kind == 1 || kind == 3) 2f else 1.5f
+                    val radius = (blur * d - .5f) / .57735f
                     blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                    optics.configure(size, shape, d, dark, kind = kind, touch = touch)
+                    optics.configure(size, shape, d, dark, kind = kind, touch = touch, translucent = translucent)
                     glass.renderEffect = optics.effect()
                     onDrawBehind {
                         val coords = coordinates ?: return@onDrawBehind

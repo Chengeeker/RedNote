@@ -76,13 +76,8 @@ internal fun LoginPrompt(activity: MainActivity, title: String, fill: Boolean = 
 internal fun Failure(error: String, title: String = "加载失败", retry: () -> Unit) {
     val activity = LocalContext.current as? MainActivity
     val failure = activity?.state?.lastFailure?.takeIf { it.message == error }
-    val verify = failure?.kind == "verification"
-    val login = failure?.kind in listOf("login", "signature")
-    val canVerify =
-        verify &&
-            com.red.note.protocol.VerificationPageUrl.isTrusted(
-                activity?.state?.runtime?.verificationPageUrl()
-            )
+    val login = failure?.kind == "login"
+    val verificationUrl = failure?.verificationUrl
     Column(
         Modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -97,11 +92,11 @@ internal fun Failure(error: String, title: String = "加载失败", retry: () ->
         Spacer(Modifier.height(8.dp))
         Text(error, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(16.dp))
-        if (login || canVerify)
-            Button(onClick = tapAction { activity?.openLogin(canVerify) }) {
-                Glyph(if (canVerify) "verified_user_outlined" else "login")
+        if (login || verificationUrl != null)
+            Button(onClick = tapAction { activity?.openLogin(verificationUrl) }) {
+                Glyph(if (verificationUrl != null) "verified_user_outlined" else "login")
                 Spacer(Modifier.width(8.dp))
-                Text(if (canVerify) "前往官方安全验证" else "网页登录")
+                Text(if (verificationUrl != null) "前往官方安全验证" else "网页登录")
             }
         else
             OutlinedButton(onClick = tapAction(retry)) {
@@ -109,7 +104,7 @@ internal fun Failure(error: String, title: String = "加载失败", retry: () ->
                 Spacer(Modifier.width(8.dp))
                 Text("重试")
             }
-        if (canVerify) TextButton(onClick = tapAction(retry)) { Text("重试此请求") }
+        if (verificationUrl != null) TextButton(onClick = tapAction(retry)) { Text("重试此请求") }
     }
 }
 

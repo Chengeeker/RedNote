@@ -105,7 +105,7 @@ internal fun CommentRow(
                         lineHeight = if (child) 22.4.sp else 23.2.sp
                     ),
             )
-            if (!child) {
+            if (!child || comment.has("pictures")) {
                 val pictures =
                     remember(comment) {
                         comment.rows("pictures").filter { imageUrl(it).isNotEmpty() }

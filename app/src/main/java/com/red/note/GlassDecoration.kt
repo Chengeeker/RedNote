@@ -28,6 +28,7 @@ internal fun GlassDecoration(
     kind: Int = 3,
     headerTint: Color = Color.Transparent,
     touch: Float = 0f,
+    translucent: Boolean = false,
 ) {
     val backdrop = LocalGlassBackdrop.current ?: return
     var gpuFailed by remember { mutableStateOf(false) }
@@ -39,6 +40,7 @@ internal fun GlassDecoration(
             androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < .5f,
             if (kind == 1) Color.Black else LocalScaffoldColor.current,
             touch,
+            translucent,
             onFailure = { gpuFailed = true },
         )
         return
@@ -63,7 +65,7 @@ internal fun GlassDecoration(
         }
         onDispose { view.close() }
     }
-    LaunchedEffect(view, size, coords, dark, kind, failed, sceneColor, headerTint, backdrop) {
+    LaunchedEffect(view, size, coords, dark, kind, failed, sceneColor, headerTint, backdrop, translucent) {
         var previous = -1L
         var lastRead = 0L
         var lastPosition = Offset.Unspecified
@@ -134,6 +136,7 @@ internal fun GlassDecoration(
                     generation = currentGeneration,
                     outputSize = size,
                     touch = currentTouch,
+                    translucent = translucent,
                 ) {
                     done.complete(it)
                 }
@@ -175,7 +178,7 @@ internal fun GlassDecoration(
             Box(
                 Modifier.align(Alignment.Center)
                     .size(if (kind == 1) 48.dp else 44.dp)
-                    .background(Color.Black.copy(alpha = .4f), CircleShape)
+                    .background(Color.Black.copy(alpha = if (kind == 1 && !translucent) .75f else .4f), CircleShape)
                     .border(.5.dp, Color.White.copy(alpha = .24f), CircleShape)
             )
         }

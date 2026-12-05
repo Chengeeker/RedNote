@@ -337,19 +337,14 @@ internal fun CommentEditor(
                             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             color = MaterialTheme.colorScheme.error,
                         )
-                        if (
-                            state.lastFailure?.kind in listOf("login", "signature", "verification")
-                        ) {
+                        val requestFailure = state.lastFailure?.takeIf { it.message == failure }
+                        val verificationUrl = requestFailure?.verificationUrl
+                        if (requestFailure?.kind == "login" || verificationUrl != null) {
                             TextButton(
-                                onClick =
-                                    tapAction {
-                                        activity.openLogin(
-                                            state.lastFailure?.kind == "verification"
-                                        )
-                                    },
+                                onClick = tapAction { activity.openLogin(verificationUrl) },
                                 modifier = Modifier.padding(horizontal = 12.dp),
                             ) {
-                                Text("网页登录后重试")
+                                Text(if (verificationUrl != null) "前往官方安全验证" else "网页登录后重试")
                             }
                         }
                     }

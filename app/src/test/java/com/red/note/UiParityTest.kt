@@ -56,6 +56,36 @@ class UiParityTest {
     }
 
     @Test
+    fun childCommentImageIsVisibleAndOpensInSharedGallery() {
+        val state = RedState(RuntimeEnvironment.getApplication())
+        val note = Note("comment-note", "", "pc_feed", JSONObject())
+        val original = "https://sns-img-bd.xhscdn.com/child-comment-original"
+        val preview = "https://fixture.invalid/child-comment-preview.jpg"
+        val comment =
+            JSONObject(
+                """{"id":"child-comment","pictures":[{"url":"$preview","origin_url":"$original"}]}"""
+            )
+        var opened: Page.Gallery? = null
+        compose.setContent {
+            AppTheme(state) {
+                CommentRow(
+                    state,
+                    note,
+                    comment,
+                    child = true,
+                    reply = { _, _ -> },
+                    gallery = { opened = it },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("评论图片 1").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            Assert.assertEquals(listOf(original), opened?.urls)
+            Assert.assertEquals(listOf(preview), opened?.previews)
+        }
+    }
+
+    @Test
     fun unloadedImageRetainsDecodedFlightPreview() {
         val bitmap =
             android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)

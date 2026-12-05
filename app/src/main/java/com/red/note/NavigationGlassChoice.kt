@@ -77,7 +77,7 @@ internal fun NavigationGlassChoice(
                 GlassChoiceIcon(GLASS_CHOICE_BLUR, MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    GlassChoiceText("底栏玻璃样式", style = typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    GlassChoiceText("液态玻璃样式", style = typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     GlassChoiceText(if (translucent) "经典玻璃" else "通透磨砂", style = typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -93,22 +93,18 @@ internal fun NavigationGlassChoice(
                         window?.setWindowAnimations(R.style.UnifiedGlassChoiceAnimation)
                         window?.setDimAmount(.5f)
                     }
-                    GlassChoiceText("底栏玻璃样式", style = typography.headlineSmall)
+                    GlassChoiceText("液态玻璃样式", style = typography.headlineSmall)
                 },
                 text = {
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
                         listOf(false, true).forEach { clear ->
-                            Row(Modifier.testTag("glass-choice-row-$clear").fillMaxWidth().heightIn(min = 72.dp)
+                            Row(Modifier.testTag("glass-choice-row-$clear").fillMaxWidth()
                                 .selectable(selected = translucent == clear, role = Role.RadioButton,
                                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                                     onClick = { feedback(); onSelect(clear); open = false })
-                                .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    GlassChoiceText(if (clear) "经典玻璃" else "通透磨砂", style = typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface)
-                                    GlassChoiceText(if (clear) "更多背景透出，对比度更低" else "底色更厚实，可读性更高",
-                                        style = typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                .heightIn(min = 56.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                GlassChoiceText(if (clear) "经典玻璃" else "通透磨砂", Modifier.weight(1f),
+                                    style = typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(Modifier.width(16.dp))
                                 RadioButton(translucent == clear, null, modifier = Modifier.testTag("glass-choice-radio-$clear"))
                             }

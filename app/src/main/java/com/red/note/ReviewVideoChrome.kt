@@ -1,6 +1,10 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 package com.red.note
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
@@ -32,7 +37,14 @@ import androidx.compose.ui.unit.sp
 internal val standardVideoSpeeds = listOf(3f, 2f, 1.5f, 1.25f, 1f, .75f, .5f)
 
 @Composable
-private fun videoAction(action: () -> Unit): () -> Unit = tapAction(action)
+private fun videoAction(action: () -> Unit): () -> Unit {
+    val view = LocalView.current
+    val enabled = LocalHapticsEnabled.current
+    return {
+        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        action()
+    }
+}
 
 @Composable
 private fun VideoGlyph(name: String, description: String?, size: Int = 24, color: Color = Color.White) { Glyph(name + "_rounded", description, size.dp, color) }
@@ -42,7 +54,8 @@ internal fun ReviewVideoTop(modifier: Modifier = Modifier, title: String, author
     fullscreen: Boolean = false, close: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().testTag("video-top-controls")
         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .87f), Color.Transparent)))
-        .statusBarsPadding().padding(start = if (fullscreen) 24.dp else 12.dp, top = 8.dp,
+        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+        .padding(start = if (fullscreen) 24.dp else 12.dp, top = 8.dp,
             end = if (fullscreen) 24.dp else 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         ReviewVideoAction("arrow_back", "返回", click = close)
         Spacer(Modifier.width(4.dp))

@@ -22,7 +22,22 @@ import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-internal class ApiFailure(val kind: String, override val message: String, val details: Map<String, Any?> = emptyMap()): Exception(message)
+internal class ApiFailure(val kind: String, override val message: String, val verificationUrl: String? = null): Exception(message)
+
+internal fun webAccessFailure(http: Int, verifyType: String?, verificationUrl: String, signedIn: Boolean): ApiFailure? {
+    val (kind, message) = when {
+        http == 401 && signedIn -> "login" to "服务端未接受当前网页登录，请重新登录"
+        http == 406 -> "signature" to "服务端拒绝了此次网页请求的签名"
+        http != 461 && http != 471 -> return null
+        verifyType == "301" -> "login" to "服务端要求重新网页登录"
+        verifyType == "302" -> "signature" to "服务端要求刷新网页访问环境"
+        verificationUrl.isEmpty() -> "verification" to "此请求触发了安全检查，服务端暂未提供可用验证入口"
+        else -> "verification" to "此请求触发了安全检查，请完成官方验证后重试"
+    }
+    val type = verifyType?.takeIf { it.matches(Regex("[0-9]{1,6}")) }
+    val status = if (type == null) "HTTP $http" else "HTTP $http / verifytype $type"
+    return ApiFailure(kind, "$message（$status）", verificationUrl.takeIf { kind == "verification" && it.isNotEmpty() })
+}
 
 internal class ProtocolRuntime(context: Context) {
     private val appContext = context.applicationContext
@@ -41,9 +56,6 @@ internal class ProtocolRuntime(context: Context) {
     private var lastRequest: Map<String, Any?>? = null
     private var blocked: ApiFailure? = null
     private var blockedPath: String? = null
-    @Volatile private var verificationPage = ""
-
-    fun verificationPageUrl(): String = verificationPage
 
     fun load() {
         if (loaded) return
@@ -78,7 +90,7 @@ internal class ProtocolRuntime(context: Context) {
             "sdk" to state?.optJSONObject("context")?.optString("sdk"),
             "webBuild" to state?.optJSONObject("context")?.optString("webBuild"),
             "warning" to storageWarning,
-            "blocked" to blocked?.kind,
+            "webAccessFailure" to blocked?.message,
             "lastRequest" to lastRequest,
             "systemFontWeight" to if (android.os.Build.VERSION.SDK_INT >= 31)
                 appContext.resources.configuration.fontWeightAdjustment.takeIf { it != Int.MAX_VALUE } ?: 0 else 0
@@ -103,7 +115,6 @@ internal class ProtocolRuntime(context: Context) {
         active = candidate
         blocked = null
         blockedPath = null
-        verificationPage = ""
         storageWarning = null
         return status()
     }
@@ -113,7 +124,6 @@ internal class ProtocolRuntime(context: Context) {
         active = null
         blocked = null
         blockedPath = null
-        verificationPage = ""
         storageWarning = null
         lastRequest = null
         GuestSessionManager.ensure(appContext) { s -> guestSession = s }
@@ -289,7 +299,8 @@ internal class ProtocolRuntime(context: Context) {
         val content = if (post) path + serialized else url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
         val ctx = BrowserContext.signer(session.getJSONObject("context"))
         val ua = session.getString("ua")
-        check(BrowserContext.compatible(ua, ctx.platform)) { "登录环境已变化，请重新登录" }
+        if (!BrowserContext.compatible(ua, ctx.platform))
+            throw ApiFailure("login", "本机保存的网页登录环境不一致，请重新登录（本地会话检查）")
 
         val cookiesObj = session.optJSONObject("cookies")
         var cookie = cookiesObj?.optString(url.host).orEmpty()
@@ -298,7 +309,8 @@ internal class ProtocolRuntime(context: Context) {
                 .ifBlank { if (abroad) "" else cookiesObj.optString("www.xiaohongshu.com") }
         }
         val a1 = cookie.split(';').map { it.trim().split('=', limit = 2) }.firstOrNull { it.size == 2 && it[0] == "a1" }?.get(1)
-        check(a1 == ctx.a1) { "Cookie 与签名环境不一致，请重新初始化" }
+        if (a1 != ctx.a1)
+            throw ApiFailure("login", "本机保存的网页登录凭据不一致，请重新登录（本地凭据检查）")
 
         val time = System.currentTimeMillis()
         val uid = session.optJSONObject("user")?.let { it.optString("user_id", it.optString("userid")) }.orEmpty()
@@ -329,38 +341,23 @@ internal class ProtocolRuntime(context: Context) {
                 val setCookies = response.headers.values("Set-Cookie")
                 if (setCookies.isNotEmpty()) updateCookies(session, url.toString(), setCookies, syncToBrowser)
 
-                if (response.code == 406 || response.code == 461 || response.code == 471) {
-                    if (session === guestSession) {
+                val verifyType = response.header("verifytype")
+                val verificationUrl = VerificationPageUrl.build(origin, response.code,
+                    response.header("verifyuuid").orEmpty(), verifyType.orEmpty(),
+                    response.header("x-biz").orEmpty(), response.header("verifymsg").orEmpty())
+                webAccessFailure(response.code, verifyType, verificationUrl, signedIn = session === active)?.let { failure ->
+                    if (response.code != 401 && session === guestSession) {
                         // 游客会话过期，清除并重新获取
                         GuestSessionManager.clear(appContext)
                         GuestSessionManager.ensure(appContext) { s -> guestSession = s }
                     }
-                    val verificationUrl = VerificationPageUrl.build(origin, response.code,
-                        response.header("verifyuuid").orEmpty(), response.header("verifytype").orEmpty(),
-                        response.header("x-biz").orEmpty(), response.header("verifymsg").orEmpty())
-                    val verifyType = response.header("verifytype").orEmpty()
-                    val failure = ApiFailure(
-                        if (response.code == 406 || verifyType == "302") "signature"
-                        else if (verifyType == "301") "login" else "verification",
-                        if (response.code == 406) "请求签名被拒绝，请重新初始化访问环境"
-                        else if (verifyType == "301") "官方要求重新登录后再访问此接口"
-                        else if (verifyType == "302") "官方要求刷新网页访问环境；此响应不是滑块验证入口"
-                        else if (verificationUrl.isEmpty()) "接口触发安全检查（HTTP ${response.code}），未提供可用验证入口；网页可浏览不代表此接口已通过检查"
-                        else "此接口触发官方安全验证，请打开对应验证页面后重试",
-                        mapOf("http" to response.code, "verifytype" to response.header("verifytype"),
-                            "verifyuuid" to response.header("verifyuuid"), "verificationUrl" to verificationUrl)
-                    )
                     if (session === active || session === guestSession) {
                         blocked = failure
                         blockedPath = path
-                        verificationPage = verificationUrl
                     }
                     throw failure
                 }
-                if (response.code == 401) {
-                    if (session === active) throw ApiFailure("login", "登录已过期，请重新登录", mapOf("http" to 401))
-                }
-                if (!response.isSuccessful) throw ApiFailure("http", "请求失败（HTTP ${response.code}）", mapOf("http" to response.code))
+                if (!response.isSuccessful) throw ApiFailure("http", "请求失败（HTTP ${response.code}）")
 
                 val buffer = ByteArrayOutputStream()
                 response.body.byteStream().use { stream ->
@@ -375,11 +372,14 @@ internal class ProtocolRuntime(context: Context) {
                 val bytes = buffer.toByteArray()
                 val json = try { JSONObject(String(bytes, Charsets.UTF_8)) } catch (_: Exception) { throw ApiFailure("response", "服务器没有返回有效的 JSON") }
                 val code = json.optInt("code", json.optInt("result", -1))
-                if (!json.optBoolean("success", code == 0) || (path.startsWith("/api/sns/web/v1/board") && code != 0)) throw ApiFailure("business", json.optString("msg", "服务暂不可用"), mapOf("businessCode" to code))
+                if (!json.optBoolean("success", code == 0) || (path.startsWith("/api/sns/web/v1/board") && code != 0)) {
+                    val message = json.optString("msg", "服务暂不可用")
+                    val reportedCode = json.optString("code").toIntOrNull() ?: json.optString("result").toIntOrNull()
+                    throw ApiFailure("business", if (reportedCode == null) message else "$message（业务码 $reportedCode）")
+                }
                 if ((session === active || session === guestSession) && blockedPath == path) {
                     blocked = null
                     blockedPath = null
-                    verificationPage = ""
                 }
                 return json.optJSONObject("data") ?: JSONObject()
             }

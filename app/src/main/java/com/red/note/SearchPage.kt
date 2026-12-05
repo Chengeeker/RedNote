@@ -78,11 +78,12 @@ internal fun SearchPage(
     LaunchedEffect(input, query) {
         if (query.isNotEmpty() || input.trim().isEmpty()) {
             suggestions = emptyList()
+            busySuggestions = false
             return@LaunchedEffect
         }
-        delay(350)
         busySuggestions = true
         try {
+            delay(350)
             suggestions =
                 state
                     .call("suggestions", mapOf("keyword" to input.trim()))
@@ -173,31 +174,6 @@ internal fun SearchPage(
                 Modifier.verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)
             ) {
-                if (history.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "历史记录",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        GlyphButton("delete_outline", "清空本机搜索记录") {
-                            history = emptyList()
-                            state.preferences.set("searchHistory", emptyList<String>())
-                        }
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        history.forEach { value ->
-                            SuggestionChip(
-                                tapAction { submit(value) },
-                                { Text(value, maxLines = 1) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(24.dp))
-                }
                 if (suggestions.isNotEmpty() || busySuggestions) {
                     Text("猜你想搜", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
@@ -235,6 +211,31 @@ internal fun SearchPage(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                if (history.isNotEmpty()) {
+                    if (suggestions.isNotEmpty() || busySuggestions) Spacer(Modifier.height(24.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "历史记录",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        GlyphButton("delete_outline", "清空本机搜索记录") {
+                            history = emptyList()
+                            state.preferences.set("searchHistory", emptyList<String>())
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        history.forEach { value ->
+                            SuggestionChip(
+                                tapAction { submit(value) },
+                                { Text(value, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
             }
         else {
             Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically) {

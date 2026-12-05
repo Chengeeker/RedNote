@@ -98,8 +98,6 @@ internal fun FontWeightSetting(
                     }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)
                         .background(colors.surfaceContainerHighest.copy(alpha = .3f), RoundedCornerShape(12.dp)).padding(12.dp)) {
-                        WeightText("效果预览 ($label)", style = style(11.5f, 20.02f, 600), color = colors.primary)
-                        Spacer(Modifier.height(4.dp))
                         WeightText("$appName 极简现代体验：这是一段用于预览字体粗细的示例文本。@开发者 #话题#",
                             Modifier.testTag("font-weight-preview"),
                             style = style(14f, 19.6f, 400).copy(fontWeight = FontWeight((400 + draft.roundToInt()).coerceIn(100, 900))),

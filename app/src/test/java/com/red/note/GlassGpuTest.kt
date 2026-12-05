@@ -117,15 +117,15 @@ class GlassGpuTest {
     }
 
     @Test
-    fun glassStyleSwitchRestoresOriginalAndLeavesOtherGlassUntouched() {
+    fun glassStyleSwitchChangesGalleryAndDetailAndLeavesLensUntouched() {
         val optics = GlassOptics(RuntimeEnvironment.getApplication())
         val source = Bitmap.createBitmap(256, 86, Bitmap.Config.ARGB_8888)
         source.eraseColor(Color.BLUE)
         optics.shader.setInputShader("background", BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         val output = Bitmap.createBitmap(256, 86, Bitmap.Config.ARGB_8888)
-        fun sample(clear: Boolean, kind: Int = 0, lens: Boolean = false): Int {
+        fun sample(clear: Boolean, kind: Int = 0, lens: Boolean = false, dark: Boolean = false): Int {
             output.eraseColor(Color.TRANSPARENT)
-            optics.configure(Size(256f, 86f), Rect(20f, 15f, 236f, 71f), 1f, false,
+            optics.configure(Size(256f, 86f), Rect(20f, 15f, 236f, 71f), 1f, dark,
                 lens = lens, pressed = if (lens) 1f else 0f, kind = kind, translucent = clear)
             hostCanvas(output).drawRect(0f, 0f, 256f, 86f, Paint().apply { shader = optics.shader })
             assertEquals(0, Color.alpha(output.getPixel(4, 43)))
@@ -136,7 +136,11 @@ class GlassGpuTest {
         assertTrue(Color.red(classic) > 220)
         assertTrue(Color.blue(clear) - Color.red(clear) > 80)
         assertEquals(classic, sample(false))
-        for (kind in listOf(1, 3)) assertEquals(sample(false, kind), sample(true, kind))
+        for (kind in listOf(1, 3)) for (dark in listOf(false, true)) {
+            val frosted = sample(false, kind, dark = dark)
+            assertNotEquals(frosted, sample(true, kind, dark = dark))
+            assertEquals(frosted, sample(false, kind, dark = dark))
+        }
         assertEquals(sample(false, lens = true), sample(true, lens = true))
         source.recycle()
         output.recycle()

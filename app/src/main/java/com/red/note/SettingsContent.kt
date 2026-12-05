@@ -199,7 +199,6 @@ internal fun SettingsContent(
                     SettingRow(
                         "关于 RedNote",
                         "info_outline_rounded",
-                        "版本 ${BuildConfig.VERSION_NAME}",
                     ) {
                         dialog = "about"
                     }
@@ -252,8 +251,6 @@ internal fun SettingsContent(
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                        Spacer(Modifier.height(4.dp))
-                        Text("可管理的媒体磁盘缓存", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -270,13 +267,13 @@ internal fun SettingsContent(
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-                Section("自动清理规则") {
+                Section {
                     val threshold = ImageCacheMaintenance.threshold(p)
                     SettingRow(
                         "自动清理缓存阈值",
                         "cleaning_services_outlined",
-                        "启动时达到阈值自动清理；更改后立即检查一次",
-                        ImageCacheMaintenance.labelForThreshold(threshold),
+                        "启动时自动清理",
+                        trailingLabel = ImageCacheMaintenance.labelForThreshold(threshold),
                     ) {
                         dialog = "cacheThreshold"
                     }
@@ -351,10 +348,18 @@ internal fun SettingsContent(
                                 Text(
                                     "HTTP ${last.optString("http")} · ${last.optString("elapsedMs")} ms"
                                 )
-                                if (
-                                    state.session.has("blocked") && !state.session.isNull("blocked")
-                                )
-                                    Text("请求已暂停，请重新网页登录并完成验证。")
+                            }
+                        }
+                    }
+                }
+                (state.session.opt("webAccessFailure") as? String)?.let { failure ->
+                    Spacer(Modifier.height(16.dp))
+                    Section {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("最近一次网页访问异常", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(failure)
                             }
                         }
                     }
@@ -398,12 +403,6 @@ internal fun SettingsContent(
                         )
                         GlyphButton("close_rounded", "关闭") { dialog = "" }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "保存${if(video)"视频"else "图片"}时，文件将自动归类并存储至相册对应文件夹下。",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Spacer(Modifier.height(12.dp))
                     listOf("默认路径", "按本人昵称前缀归类", "按博主昵称前缀归类").forEachIndexed { i, label ->
                         Row(
@@ -500,10 +499,10 @@ internal fun PersonalizationContent(state: RedState) {
         Spacer(Modifier.height(16.dp))
         FontSizeSetting(p.number("fontScale").toFloat(), fontScale = appTextSize(16.sp).value / 16f) { p.set("fontScale", it.toDouble()) }
         Spacer(Modifier.height(16.dp))
-        AppearanceSection("底部导航") { AppearanceToggle("使用悬浮底栏", "dock", p.bool("floating", true), "居中显示悬浮式导航栏") { p.set("floating", it) } }
+        AppearanceSection("底部导航") { AppearanceToggle("使用悬浮底栏", "dock", p.bool("floating", true)) { p.set("floating", it) } }
         Spacer(Modifier.height(16.dp))
         AppearanceSection("显示效果") {
-            AppearanceToggle("使用液态玻璃效果", "blur_on", p.bool("liquidGlass"), "用于悬浮底栏和图库操作按钮") { p.set("liquidGlass", it) }
+            AppearanceToggle("使用液态玻璃效果", "blur_on", p.bool("liquidGlass")) { p.set("liquidGlass", it) }
             if (p.bool("liquidGlass") && p.bool("floating", true)) {
                 NavigationGlassChoice(translucent, fontScale = appTextSize(14.sp).value / 14f,
                     hapticsEnabled = p.bool("haptics", true)) { p.set("translucentNavigationGlass", it) }

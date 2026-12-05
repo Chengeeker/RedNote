@@ -346,7 +346,7 @@ internal class GlassView(context: Context) :
                 GLES30.glDisable(GLES30.GL_BLEND)
                 val sigma =
                     if (kind == 4) 20 * density * w / (outputSize?.width ?: w)
-                    else (if (translucent && !dark && kind == 0) 4f else if (kind == 1) 2f else if (kind == 2) 2.5f else 1.5f) * density
+                    else (if (translucent && !dark && kind == 0) 4f else if (translucent && !dark && kind == 3) 6f else if (kind == 1 || kind == 3) 2f else if (kind == 2) 2.5f else 1.5f) * density
                 composite(buffers[3], textures[0], false, sigma)
                 composite(buffers[1], textures[5], true, sigma, vertical = true)
                 if (kind == 4) {
@@ -405,20 +405,22 @@ internal class GlassView(context: Context) :
                     val rgb =
                         if (lens) {
                             if (dark) 1f else 0f
-                        } else {
-                            if (kind == 1 || dark) 0f else if (translucent && kind == 0) 245f / 255 else 1f
-                        }
+                        } else if (kind == 1 || dark) 0f
+                        else if (translucent && (kind == 0 || kind == 3)) 245f / 255
+                        else 1f
                     uniform(
                         p,
                         "uGlassColor",
                         rgb,
                         rgb,
                         rgb,
-                        (if (lens) {
-                            if (dark) 38f / 255 else 24f / 255
-                        } else {
-                            if (kind == 0) { if (translucent) { if (dark) .4f else .42f } else 240f / 255 }
-                            else if (kind == 1 || dark) .4f else 240f / 255
+                        (when {
+                            lens -> if (dark) 38f / 255 else 24f / 255
+                            kind == 0 -> if (translucent) { if (dark) .4f else .42f } else 240f / 255
+                            kind == 1 -> if (translucent) .4f else .75f
+                            kind == 3 -> if (translucent) { if (dark) .4f else .42f } else .75f
+                            dark -> .4f
+                            else -> 240f / 255
                         }) * fade,
                     )
                     uniform(p, "uOpticalProps", ri, ca, thickness, 1f)
