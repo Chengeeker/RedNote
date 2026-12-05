@@ -34,7 +34,7 @@ internal fun FrostedDiscoveryLayout(
     val legacy = Build.VERSION.SDK_INT < 31
     val sceneColor = LocalScaffoldColor.current
     val tint = base.copy(alpha = .45f)
-    val glass = readingHeaderGlass(source, { backdrop.origin }, base, state.preferences.bool("liquidGlass"),
+    val glass = readingHeaderGlass(backdrop, base, state.preferences.bool("liquidGlass"),
         state.preferences.bool("translucentNavigationGlass"))
 
     Box {

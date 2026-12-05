@@ -296,7 +296,7 @@ internal fun DetailPage(
     }
     val readingBars = rememberReadingBars(note.id, !editor)
     val headerColor = LocalScaffoldColor.current
-    val glass = readingHeaderGlass(layer, { backdrop.origin }, headerColor, state.preferences.bool("liquidGlass"),
+    val glass = readingHeaderGlass(backdrop, headerColor, state.preferences.bool("liquidGlass"),
         state.preferences.bool("translucentNavigationGlass"))
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {

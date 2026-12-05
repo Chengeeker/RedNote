@@ -91,10 +91,10 @@ internal fun Modifier.readingSlide(bars: ReadingBars?, top: Boolean): Modifier =
 
 @Composable
 internal fun readingHeaderGlass(
-    layer: GraphicsLayer?, origin: () -> Offset, color: Color, enabled: Boolean, translucent: Boolean,
+    backdrop: GlassBackdrop, color: Color, enabled: Boolean, translucent: Boolean,
 ): Modifier? {
-    if (!enabled || layer == null || Build.VERSION.SDK_INT < 33) return null
-    val source = remember(layer, color) { NavigationBackdrop(layer, origin, color) }
+    if (!enabled || Build.VERSION.SDK_INT < 33) return null
+    val source = remember(backdrop, color) { NavigationBackdrop(backdrop, color) }
     val tint = (if (color.red + color.green + color.blue < 1.5f) Color.Black else Color.White)
         .copy(alpha = if (translucent) .70f else .92f)
     return Modifier.drawBackdrop(
