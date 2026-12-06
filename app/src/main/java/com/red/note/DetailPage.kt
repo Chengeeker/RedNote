@@ -294,7 +294,7 @@ internal fun DetailPage(
         )
             loadComments()
     }
-    val readingBars = rememberReadingBars(note.id, !editor)
+    val readingBars = rememberReadingBars(note.id, state.preferences.bool("feedImmersion", false) && !editor)
     val headerColor = LocalScaffoldColor.current
     val glass = readingHeaderGlass(backdrop, headerColor, state.preferences.bool("liquidGlass"),
         state.preferences.bool("translucentNavigationGlass"))

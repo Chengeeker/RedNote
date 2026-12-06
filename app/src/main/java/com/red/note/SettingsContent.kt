@@ -509,6 +509,8 @@ internal fun PersonalizationContent(state: RedState) {
             }
         }
         Spacer(Modifier.height(16.dp))
+        AppearanceSection("手势与动效") { AppearanceToggle("时间线沉浸模式", "swipe", p.bool("feedImmersion", false)) { p.set("feedImmersion", it) } }
+        Spacer(Modifier.height(16.dp))
         AppearanceSection("触感与震动") { AppearanceToggle("触感与震动反馈", "vibration", p.bool("haptics", true)) { p.set("haptics", it) } }
     }
 
