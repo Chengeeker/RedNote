@@ -104,4 +104,22 @@ class PostMenuGlassTest {
         }
         assertEquals(3, taps)
     }
+
+    @Test fun pageMenuUsesItsOwnLayerOnlyWhileVisibleWithGlassEnabled() {
+        activity.setup()
+        val prefs = Preferences(activity.get().application)
+        prefs.set("floating", false)
+        prefs.set("liquidGlass", true)
+        var visible by mutableStateOf(false)
+        var page: GlassBackdrop? = null
+        compose.setContent {
+            val active = rememberPageMenuBackdrop(visible, prefs)
+            SideEffect { page = active }
+            Box(Modifier.fillMaxSize().recordGlassBackdrop(active).background(androidx.compose.ui.graphics.Color.Blue))
+        }
+        compose.runOnIdle { assertNull(page); visible = true }
+        compose.runOnIdle { assertTrue(page?.coordinates?.isAttached == true); visible = false }
+        compose.runOnIdle { assertNull(page); prefs.set("liquidGlass", false); visible = true }
+        compose.runOnIdle { assertNull(page) }
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -231,6 +232,7 @@ internal fun NoteFeed(
     topPadding: androidx.compose.ui.unit.Dp = 0.dp,
     readingBars: ReadingBars? = null,
     showViews: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val activity = LocalContext.current as? MainActivity
     val cacheKey = "homeSnapshot:${state.userId}"
@@ -392,7 +394,7 @@ internal fun NoteFeed(
         isRefreshing = refreshing,
         onRefresh = { load(true) },
         state = pullState,
-        modifier = Modifier.clipToBounds(),
+        modifier = modifier.clipToBounds(),
         indicator = {
             PullToRefreshDefaults.Indicator(
                 isRefreshing = refreshing,
@@ -661,6 +663,8 @@ internal fun ProfilePage(
     var busy by remember { mutableStateOf(true) }
     var followingBusy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var menuAttached by remember { mutableStateOf(false) }
+    val page = rememberPageMenuBackdrop(menu || menuAttached, state.preferences)
     val scope = rememberCoroutineScope()
     val self = args["id"] == state.userId
     LaunchedEffect(refresh) {
@@ -686,6 +690,7 @@ internal fun ProfilePage(
         "pc_user",
         open,
         profile,
+        modifier = Modifier.recordGlassBackdrop(page),
         compact = true,
         header = {
             Column {
@@ -698,7 +703,16 @@ internal fun ProfilePage(
                         Spacer(Modifier.weight(1f))
                         Box {
                             GlyphButton("more_vert", "更多") { menu = true }
-                            DropdownMenu(menu, { menu = false }) {
+                            val shape = RoundedCornerShape(12.dp)
+                            val glass = postMenuGlass(
+                                shape, page?.layer, state.preferences.bool("translucentNavigationGlass"),
+                            ) { page?.coordinates }
+                            PostDropdownMenu(menu, { menu = false }, glass, shape) {
+                                // Keep the profile layer until the popup's exit animation has finished.
+                                DisposableEffect(Unit) {
+                                    menuAttached = true
+                                    onDispose { menuAttached = false }
+                                }
                                 DropdownMenuItem(
                                     text = { Text("刷新资料") },
                                     enabled = !busy,

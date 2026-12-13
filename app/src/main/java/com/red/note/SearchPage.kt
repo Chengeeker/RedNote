@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -121,7 +122,8 @@ internal fun SearchPage(
                 if (e is CancellationException) throw e
             }
     }
-    Column {
+    val page = rememberPageMenuBackdrop(filtering, state.preferences)
+    Column(Modifier.recordGlassBackdrop(page)) {
         Row(
             Modifier.padding(start = 4.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -309,9 +311,15 @@ internal fun SearchPage(
     }
     if (filtering)
         AppDialog(onDismissRequest = { filtering = false }) {
+            val shape = RoundedCornerShape(28.dp)
+            val glass = postMenuGlass(
+                shape, page?.layer, state.preferences.bool("translucentNavigationGlass"),
+            ) { page?.coordinates }
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = glass ?: Modifier,
+                shape = shape,
+                color = if (glass == null) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Column(
                     Modifier.widthIn(min = 280.dp)

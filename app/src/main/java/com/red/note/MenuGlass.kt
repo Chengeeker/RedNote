@@ -30,6 +30,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
+// Profile and search sit above the home feed. Its navigation layer may be absent or belong to a different page.
+@Composable
+internal fun rememberPageMenuBackdrop(visible: Boolean, preferences: Preferences): GlassBackdrop? {
+    if (!visible || !preferences.bool("liquidGlass")) return null
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { GlassBackdrop(layer) }
+}
+
 // Popups and sheets have independent window origins. Only sample the host's recorded page.
 private class PostMenuSource(
     val layer: GraphicsLayer,

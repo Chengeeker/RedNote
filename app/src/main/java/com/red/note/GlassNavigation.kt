@@ -43,8 +43,11 @@ internal class GlassBackdrop(val layer: GraphicsLayer, private val parent: Glass
     var origin = Offset.Zero
 }
 
-internal fun Modifier.recordGlassBackdrop(backdrop: GlassBackdrop): Modifier =
-    onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+internal fun Modifier.recordGlassBackdrop(backdrop: GlassBackdrop?): Modifier =
+    if (backdrop == null) this else onGloballyPositioned {
+        backdrop.origin = it.positionInRoot()
+        backdrop.coordinates = it
+    }
         .drawWithContent {
             backdrop.layer.record { this@drawWithContent.drawContent() }
             drawLayer(backdrop.layer)
