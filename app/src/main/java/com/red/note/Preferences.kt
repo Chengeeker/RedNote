@@ -72,6 +72,18 @@ internal class Preferences(context: Context) {
             .getOrDefault(emptyList())
     }
 
+    // Restoration reads these coordinates only when a feed is created. They are not UI preferences.
+    fun saveFeedPosition(cacheKey: String, index: Int, offset: Int) {
+        val indexKey = "$cacheKey:composeIndex"
+        val offsetKey = "$cacheKey:composeOffset"
+        try {
+            if (current.getInt(indexKey, -1) == index && current.getInt(offsetKey, -1) == offset) return
+        } catch (_: ClassCastException) {
+            // A non-integer restored by a previous build is replaced below.
+        }
+        current.edit().putInt(indexKey, index).putInt(offsetKey, offset).apply()
+    }
+
     fun set(key: String, value: Any) {
         val edit = current.edit()
         when (value) {

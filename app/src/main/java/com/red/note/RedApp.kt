@@ -352,8 +352,7 @@ internal fun NoteFeed(
         memory.index = grid.firstVisibleItemIndex
         memory.offset = grid.firstVisibleItemScrollOffset
         if (method == "home" && notes.isNotEmpty()) {
-            state.preferences.set("$cacheKey:composeIndex", memory.index)
-            state.preferences.set("$cacheKey:composeOffset", memory.offset)
+            state.preferences.saveFeedPosition(cacheKey, memory.index, memory.offset)
         }
     }
     DisposableEffect(memory, grid) { onDispose { savePosition() } }

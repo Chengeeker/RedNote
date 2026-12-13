@@ -12,6 +12,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [24, 35])
 class PreferencesTest {
     @Test
+    fun savingFeedPositionRestoresBothCoordinatesWithoutInvalidatingSettings() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = Preferences(context)
+        val revision = prefs.revision
+        prefs.saveFeedPosition("home", 12, 46)
+        prefs.saveFeedPosition("home", 12, 46)
+        prefs.saveFeedPosition("home", 12, 54)
+        assertEquals(revision, prefs.revision)
+        val restored = Preferences(context)
+        assertEquals(12, restored.int("home:composeIndex"))
+        assertEquals(54, restored.int("home:composeOffset"))
+        prefs.set("theme", 1)
+        assertEquals(revision + 1, prefs.revision)
+    }
+    @Test
     fun flutterSettingsReadWithoutWritingLegacyFile() {
         val context = RuntimeEnvironment.getApplication()
         val legacy = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
