@@ -295,6 +295,8 @@ internal fun DetailPage(
             loadComments()
     }
     val readingBars = rememberReadingBars(note.id, state.preferences.bool("feedImmersion", false) && !editor)
+    val menuLayer = layer.takeIf { state.preferences.bool("liquidGlass") }
+    val classicMenu = state.preferences.bool("translucentNavigationGlass")
     val headerColor = LocalScaffoldColor.current
     val glass = readingHeaderGlass(backdrop, headerColor, state.preferences.bool("liquidGlass"),
         state.preferences.bool("translucentNavigationGlass"))
@@ -357,7 +359,9 @@ internal fun DetailPage(
                     GlyphButton("ios_share_rounded", "分享笔记") { share() }
                     Box {
                         GlyphButton("more_vert", "更多") { menu = true }
-                        DropdownMenu(menu, { menu = false }) {
+                        val moreShape = RoundedCornerShape(12.dp)
+                        val moreGlass = postMenuGlass(moreShape, menuLayer, classicMenu) { backdrop.coordinates }
+                        PostDropdownMenu(menu, { menu = false }, moreGlass, moreShape) {
                             DropdownMenuItem(
                                 text = { Text("刷新笔记") },
                                 enabled = !loading,
@@ -374,7 +378,10 @@ internal fun DetailPage(
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier =
-                            Modifier.readingScroll(readingBars).onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+                            Modifier.readingScroll(readingBars).onGloballyPositioned {
+                                backdrop.origin = it.positionInRoot()
+                                backdrop.coordinates = it
+                            }
                                 .drawWithContent {
                                     layer.record { this@drawWithContent.drawContent() }
                                     drawLayer(layer)
@@ -595,11 +602,13 @@ internal fun DetailPage(
                                         Glyph("sort_rounded", "评论排序", 18.dp)
                                     }
                                 }
-                                DropdownMenu(
+                                val sortShape = RoundedCornerShape(10.dp)
+                                PostDropdownMenu(
                                     expanded = sortMenu,
+                                    glass = postMenuGlass(sortShape, menuLayer, classicMenu) { backdrop.coordinates },
                                     onDismissRequest = { sortMenu = false },
                                     modifier = Modifier.widthIn(min = 128.dp),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = sortShape,
                                 ) {
                                     CommentSort.entries.forEach { sort ->
                                         val active = memory.commentSort == sort

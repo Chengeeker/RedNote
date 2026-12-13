@@ -503,7 +503,7 @@ internal fun PersonalizationContent(state: RedState) {
         Spacer(Modifier.height(16.dp))
         AppearanceSection("显示效果") {
             AppearanceToggle("使用液态玻璃效果", "blur_on", p.bool("liquidGlass")) { p.set("liquidGlass", it) }
-            if (p.bool("liquidGlass") && p.bool("floating", true)) {
+            if (p.bool("liquidGlass")) {
                 NavigationGlassChoice(translucent, fontScale = appTextSize(14.sp).value / 14f,
                     hapticsEnabled = p.bool("haptics", true)) { p.set("translucentNavigationGlass", it) }
             }

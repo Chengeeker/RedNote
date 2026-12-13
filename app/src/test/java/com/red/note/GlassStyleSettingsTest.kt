@@ -55,6 +55,6 @@ class GlassStyleSettingsTest {
         compose.onNode(hasText("通透磨砂") and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle { assertFalse(Preferences(app).bool("translucentNavigationGlass", false)) }
         compose.runOnUiThread { state.preferences.set("floating", false) }
-        compose.onNodeWithText("液态玻璃样式").assertDoesNotExist()
+        compose.onNodeWithText("液态玻璃样式").performScrollTo().assertIsDisplayed()
     }
 }

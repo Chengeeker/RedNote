@@ -33,6 +33,7 @@ import kotlin.math.*
 import kotlinx.coroutines.*
 
 internal class GlassBackdrop(val layer: GraphicsLayer, private val parent: GlassBackdrop? = null) {
+    var coordinates: LayoutCoordinates? = null
     var revision = 0L
         set(value) {
             field = value
