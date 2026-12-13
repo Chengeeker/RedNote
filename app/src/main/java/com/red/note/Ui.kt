@@ -271,12 +271,6 @@ internal fun PageBar(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
-        if (!center)
-            HorizontalDivider(
-                Modifier.align(Alignment.BottomCenter),
-                thickness = .5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .24f),
-            )
     }
 }
 

@@ -2,13 +2,11 @@ package com.red.note
 
 import android.os.Build
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -24,7 +22,6 @@ internal fun FrostedDiscoveryLayout(
     readingBars: ReadingBars? = null,
     body: @Composable () -> Unit,
     base: Color = LocalScaffoldColor.current,
-    border: Color = MaterialTheme.colorScheme.outlineVariant,
     header: @Composable () -> Unit,
 ) {
     val source = rememberGraphicsLayer()
@@ -71,16 +68,10 @@ internal fun FrostedDiscoveryLayout(
                         drawRect(tint, size = Size(size.width, clipHeight))
                     }
                 }
-                val borderWidth = .5.dp.toPx()
                 onDrawWithContent {
                     if (!legacy) drawLayer(blur)
                     // The tint is part of the blurred input, so its lower edge feathers out.
                     drawContent()
-                    drawRect(
-                        border.copy(alpha = .24f),
-                        topLeft = Offset(0f, size.height - borderWidth),
-                        size = Size(size.width, borderWidth),
-                    )
                 }
             })
         ) {
