@@ -8,21 +8,17 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
+import dev.chengeeker.refresh.ReadingRefresh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -413,28 +409,18 @@ internal fun NoteFeed(
         }
     }
     LaunchedEffect(nearEnd, notes.size) { if (nearEnd && more && !busy && error == null) load() }
-    val pullState = rememberPullToRefreshState()
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    ReadingRefresh(
         isRefreshing = refreshing,
-        onRefresh = { load(true) },
-        state = pullState,
-        modifier = modifier.clipToBounds(),
-        indicator = {
-            PullToRefreshDefaults.Indicator(
-                isRefreshing = refreshing,
-                state = pullState,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = topPadding),
-            )
-        },
+        onRefresh = tapAction { load(true) },
+        modifier = modifier,
+        topInset = topPadding,
+        failed = error != null,
+        enabled = !busy,
+        resetKey = memory,
     ) {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            modifier = Modifier.readingScroll(readingBars).offset {
-                IntOffset(
-                    0,
-                    (pullState.distanceFraction * PullToRefreshDefaults.PositionalThreshold.toPx()).roundToInt(),
-                )
-            },
+            modifier = Modifier.readingScroll(readingBars),
             state = grid,
             contentPadding =
                 PaddingValues(
@@ -941,27 +927,22 @@ internal fun JsonList(
             }
         }
     }
-    val pullState = rememberPullToRefreshState()
     if (embedded)
         Column {
             rows.forEach { row(it) }
             footer()
         }
     else
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        ReadingRefresh(
             isRefreshing = refreshing,
-            onRefresh = { load(true) },
-            state = pullState,
-            modifier = Modifier.clipToBounds(),
+            onRefresh = tapAction { load(true) },
+            failed = error != null,
+            enabled = !busy,
+            resetKey = memory,
         ) {
             val tail = if (method == "subComments") Modifier.smoothFeedTail(list) else Modifier
             LazyColumn(
-                modifier = Modifier.offset {
-                    IntOffset(
-                        0,
-                        (pullState.distanceFraction * PullToRefreshDefaults.PositionalThreshold.toPx()).roundToInt(),
-                    )
-                }.then(tail),
+                modifier = tail,
                 state = list,
                 contentPadding =
                     PaddingValues(

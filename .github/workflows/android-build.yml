@@ -27,7 +27,7 @@ jobs:
       - name: Build Android Release with vital lint
         run: >-
           bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest
-          --tests '*PostMenuGlassTest' --tests '*FeedPrefetchTest' --tests '*FeedTailTest' --tests '*GlassStoreTest'
+          --tests '*PostMenuGlassTest' --tests '*ReadingRefreshTest' --tests '*FeedPrefetchTest' --tests '*FeedTailTest' --tests '*GlassStoreTest'
           --tests '*UnifiedGlassChoiceTest' --tests '*MediaReturnTest.signedOutAccountOpensSettingsWithoutNestedScrolling'
           --tests '*PreferencesTest.savingFeedPosition*' --tests '*ImageInteractionTest'
           --tests '*Session*Test' --tests '*WebAccessFailureTest' --tests '*RequestRecoveryTest'

@@ -86,12 +86,14 @@ class PullRefreshTest {
                 up()
             }
             compose.mainClock.advanceTimeBy(600)
-            assertEquals(initial.value + 80f, content.getUnclippedBoundsInRoot().top.value, 2f)
+            assertEquals(initial.value + 70f, content.getUnclippedBoundsInRoot().top.value, 2f)
             release.countDown()
             compose.mainClock.autoAdvance = true
             compose.waitUntil(5000) {
                 compose.onAllNodesWithText(failure).fetchSemanticsNodes().isNotEmpty()
             }
+            // The shared refresh header holds its failure result for one second before settling.
+            compose.mainClock.advanceTimeBy(1600)
             compose.waitForIdle()
             assertEquals(initial.value, content.getUnclippedBoundsInRoot().top.value, 1f)
             content.assertIsDisplayed()
