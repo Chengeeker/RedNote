@@ -87,7 +87,7 @@ internal fun DetailPage(
     var followed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as MainActivity
-    val list = rememberLazyListState()
+    val list = rememberLucentListState()
     val layer = rememberGraphicsLayer()
     val backdrop = remember { GlassBackdrop(layer) }
     fun loadComments(reset: Boolean = false) {

@@ -860,7 +860,7 @@ internal fun JsonList(
         }
     }
     LaunchedEffect(Unit) { if (!memory.loaded) load() }
-    val list = rememberLazyListState(memory.index, memory.offset)
+    val list = if (method == "subComments") rememberLucentListState(memory.index, memory.offset) else rememberLazyListState(memory.index, memory.offset)
     DisposableEffect(list) {
         onDispose {
             memory.index = list.firstVisibleItemIndex
