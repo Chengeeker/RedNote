@@ -325,6 +325,24 @@ class MediaReturnTest {
     }
 
     @Test
+    fun signedOutAccountOpensSettingsWithoutNestedScrolling() {
+        val activity = compose.activity
+        var settingsOpened = false
+        compose.runOnUiThread {
+            val state = RedState(activity.application)
+            state.session = JSONObject().put("loggedIn", false)
+            activity.setContent {
+                AppTheme(state) {
+                    AccountPage(state, activity, {}, {}, { settingsOpened = true }, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithText("登录后查看个人笔记").assertIsDisplayed()
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.runOnIdle { assertTrue(settingsOpened) }
+    }
+
+    @Test
     fun refreshingProfileKeepsTagsTabsAndCardsInPlace() {
         val activity = compose.activity
         lateinit var state: RedState

@@ -53,7 +53,7 @@ internal fun LoginPrompt(activity: MainActivity, title: String, fill: Boolean = 
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            (if (fill) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Glyph("auto_stories_outlined", null, 40.dp, MaterialTheme.colorScheme.onSurfaceVariant)

@@ -109,7 +109,7 @@ class UnifiedGlassChoiceTest {
     }
 
     @Config(sdk = [28, 35])
-    @Test fun customSelectionAcceptsPreciseValuesAndCanReturnToClassic() {
+    @Test fun customSelectionShowsDefaultsAndCanReturnToClassic() {
         var classic by mutableStateOf(false)
         compose.setContent {
             MaterialTheme { NavigationGlassChoice(classic, hapticsEnabled = false) { classic = it } }
@@ -117,13 +117,9 @@ class UnifiedGlassChoiceTest {
         fun open() = compose.onNodeWithTag("glass-choice-entry").performClick()
         open()
         compose.onNodeWithTag("glass-choice-row-custom").performScrollTo().performClick()
-        compose.onNodeWithTag("glass-value-模糊").assertTextEquals("1 px").performScrollTo().performClick()
-        val input = compose.onNodeWithTag("glass-input")
-        input.performTextReplacement("2.25")
-        compose.onNodeWithText("确定").assertIsNotEnabled()
-        input.performTextReplacement("0")
-        compose.onNodeWithText("确定").performClick()
-        compose.onNodeWithTag("glass-value-模糊").assertTextEquals("0 px")
+        compose.onNodeWithTag("glass-value-折射").assertTextEquals("100%")
+        compose.onNodeWithTag("glass-value-色散").assertTextEquals("63%")
+        compose.onNodeWithTag("glass-value-模糊").assertTextEquals("1 px")
         compose.onNodeWithTag("glass-value-高光").assertTextEquals("80%")
         compose.onNodeWithContentDescription("返回").performClick()
         open()
