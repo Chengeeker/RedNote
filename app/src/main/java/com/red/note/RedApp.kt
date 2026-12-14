@@ -921,13 +921,14 @@ internal fun JsonList(
             state = pullState,
             modifier = Modifier.clipToBounds(),
         ) {
+            val tail = if (method == "subComments") Modifier.smoothFeedTail(list) else Modifier
             LazyColumn(
                 modifier = Modifier.offset {
                     IntOffset(
                         0,
                         (pullState.distanceFraction * PullToRefreshDefaults.PositionalThreshold.toPx()).roundToInt(),
                     )
-                },
+                }.then(tail),
                 state = list,
                 contentPadding =
                     PaddingValues(

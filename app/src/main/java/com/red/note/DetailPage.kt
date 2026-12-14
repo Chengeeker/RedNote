@@ -386,7 +386,8 @@ internal fun DetailPage(
                                     layer.record { this@drawWithContent.drawContent() }
                                     drawLayer(layer)
                                     backdrop.revision++
-                                },
+                                }
+                                .smoothFeedTail(list),
                         state = list,
                         contentPadding = PaddingValues(top = 52.dp, bottom = 100.dp),
                     ) {
