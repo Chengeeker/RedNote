@@ -6,7 +6,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// OkHttp's Android artifact loads its public suffix list from the APK's assets.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class SessionCookiesTest {
     private val api = "https://api.example.com/api/notes/list".toHttpUrl()
     private val other = "https://www.example.com/chat".toHttpUrl()

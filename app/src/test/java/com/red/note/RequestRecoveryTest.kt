@@ -42,7 +42,7 @@ class RequestRecoveryTest {
             }
         }
         compose.onNodeWithText("笔记").performClick()
-        compose.runOnIdle { checkNotNull(complete).invoke() }
+        compose.runOnIdle { repeat(2) { checkNotNull(complete).invoke() } }
         compose.onNodeWithText("评论").performClick()
         // Returning without success does not invoke the recovery callback.
         compose.runOnIdle {
@@ -58,16 +58,17 @@ class RequestRecoveryTest {
         compose.setContent {
             error.value?.let { failed ->
                 val action = recoveryAction(failed, { _, done -> pending.add(done) }) { count++ }
-                TextButton(onClick = action) { Text("登录") }
+                TextButton(onClick = action) { Text(failed.message) }
             }
         }
-        compose.onNodeWithText("登录").performClick()
-        compose.runOnIdle { error.value = ApiFailure("login", "请登录") }
-        compose.onNodeWithText("登录").performClick()
+        compose.onNodeWithText("请登录").performClick()
+        compose.runOnIdle { error.value = ApiFailure("login", "已替换") }
+        compose.onNodeWithText("已替换").performClick()
         compose.runOnIdle {
             pending.first().invoke()
             error.value = null
         }
+        compose.onNodeWithText("已替换").assertDoesNotExist()
         compose.runOnIdle { pending.last().invoke() }
         compose.runOnIdle {
             assertEquals(2, pending.size)

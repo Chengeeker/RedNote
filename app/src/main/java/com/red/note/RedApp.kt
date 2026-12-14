@@ -85,11 +85,18 @@ internal fun recoveryAction(
     openLogin: (String?, () -> Unit) -> Unit,
     onRecovered: () -> Unit,
 ): () -> Unit {
-    // Disposing this screen or replacing this specific failure cancels its pending recovery.
-    val scope = key(failure) { rememberCoroutineScope() }
+    // Activity results are delivered on the main thread, possibly after this item left composition.
+    val attached = remember(failure) { mutableStateOf(true) }
+    DisposableEffect(attached) { onDispose { attached.value = false } }
     val latest by rememberUpdatedState(onRecovered)
     return tapAction {
-        openLogin(failure.verificationUrl) { scope.launch { latest() } }
+        var consumed = false
+        openLogin(failure.verificationUrl) {
+            if (attached.value && !consumed) {
+                consumed = true
+                latest()
+            }
+        }
     }
 }
 
