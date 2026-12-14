@@ -143,7 +143,7 @@ internal object GuestSessionManager {
                         }
 
                         save(appContext, candidate)
-                        Log.i(TAG, "Guest session captured and saved successfully! a1=$a1")
+                        Log.i(TAG, "Guest session ready")
                         onReady?.let { cb -> mainHandler.post { cb(candidate) } }
                         destroyHeadless()
                     } catch (e: Exception) {

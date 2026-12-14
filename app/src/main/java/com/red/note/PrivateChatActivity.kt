@@ -16,13 +16,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.red.note.protocol.ProfilePageUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class PrivateChatActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var status: TextView
     private var openingProfile = false
     private var browserSession: org.json.JSONObject? = null
+    private var chatUrl = ""
+    private var opened = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +84,7 @@ class PrivateChatActivity : Activity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(foreground)
-            setOnClickListener { web.reload() }
+            setOnClickListener { showChat(refresh = true) }
         }, LinearLayout.LayoutParams(dp(56), -1))
         root.addView(bar, LinearLayout.LayoutParams(-1, dp(52)))
 
@@ -153,21 +157,33 @@ class PrivateChatActivity : Activity() {
         val cookies = CookieManager.getInstance()
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(web, true)
-        session?.optJSONObject("cookies")?.keys()?.forEach { host ->
-            if (host in LoginActivity.allowedHosts) {
-                session.optJSONObject("cookies")?.optString(host).orEmpty().split(';').forEach { piece ->
-                    if (piece.contains('=')) {
-                        cookies.setCookie("https://$host/", piece.trim() + "; Path=/; Secure")
-                    }
-                }
-            }
-        }
-        cookies.flush()
         val host = if (session?.optString("region") == "rednote") "www.rednote.com" else "www.xiaohongshu.com"
         session?.optString("ua")?.takeIf { it.isNotBlank() }?.let { web.settings.userAgentString = it }
         val scale = ((resources.displayMetrics.widthPixels.toFloat() / 960f) * 100).toInt().coerceIn(40, 100)
         web.setInitialScale(scale)
-        web.loadUrl(android.net.Uri.Builder().scheme("https").authority(host).appendPath("chat").appendPath(chatId).build().toString())
+        chatUrl = "https://$host/chat/$chatId"
+    }
+
+    private fun showChat(refresh: Boolean = false) {
+        val session = browserSession
+        if (session == null || ProtocolRuntime.get(this).active !== session) {
+            finish()
+            return
+        }
+        // Never replay the app's flat snapshots into the shared browser cookie store.
+        val apiHost = if (session.optString("region") == "rednote") "webapi.rednote.com" else "edith.xiaohongshu.com"
+        val api = "https://$apiHost/api/im/web/v3/chats".toHttpUrl()
+        val cookies = CookieManager.getInstance()
+        if (!SessionCookies.matchesBrowser(session, api, cookies.getCookie(chatUrl).orEmpty()) ||
+            !SessionCookies.matchesBrowser(session, api, cookies.getCookie(api.toString()).orEmpty())) {
+            Toast.makeText(this, "私聊网页登录状态不一致，请在“账号与连接”中确认登录", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        if (!opened || refresh) {
+            opened = true
+            web.loadUrl(chatUrl)
+        }
     }
 
     private fun openNativeProfile(view: WebView, url: String, restoreHistory: Boolean = false): Boolean {
@@ -195,7 +211,7 @@ class PrivateChatActivity : Activity() {
     override fun onResume() {
         super.onResume()
         openingProfile = false
-        if (::web.isInitialized && ProtocolRuntime.get(this).active !== browserSession) finish()
+        if (::web.isInitialized) showChat()
     }
 
     @Deprecated("WebView history is handled before closing the activity")

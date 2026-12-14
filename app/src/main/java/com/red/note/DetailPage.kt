@@ -72,8 +72,8 @@ internal fun DetailPage(
             }
         }
     var note by memory::note
-    var error by remember { mutableStateOf("") }
-    var commentError by remember { mutableStateOf("") }
+    var error by remember(memory) { mutableStateOf<ApiFailure?>(null) }
+    var commentError by remember(memory) { mutableStateOf<PageLoadFailure?>(null) }
     var loading by remember { mutableStateOf(false) }
     var comments by memory::comments
     val children = memory.children
@@ -93,7 +93,7 @@ internal fun DetailPage(
     fun loadComments(reset: Boolean = false) {
         if (busy) return
         busy = true
-        commentError = ""
+        commentError = null
         scope.launch {
             try {
                 val before = if (reset) "" else cursor
@@ -115,7 +115,7 @@ internal fun DetailPage(
                 memory.commentsLoaded = true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                commentError = e.message.orEmpty()
+                commentError = PageLoadFailure(e.asRequestFailure(), reset)
             } finally {
                 busy = false
             }
@@ -139,7 +139,7 @@ internal fun DetailPage(
     fun reload() {
         if (loading) return
         loading = true
-        error = ""
+        error = null
         scope.launch {
             try {
                 state
@@ -153,7 +153,7 @@ internal fun DetailPage(
                     }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                error = e.message.orEmpty()
+                error = e.asRequestFailure()
             } finally {
                 loading = false
             }
@@ -289,8 +289,8 @@ internal fun DetailPage(
                 comments.isNotEmpty() &&
                 more &&
                 !busy &&
-                error.isEmpty() &&
-                commentError.isEmpty()
+                error == null &&
+                commentError == null
         )
             loadComments()
     }
@@ -547,13 +547,9 @@ internal fun DetailPage(
                                         }
                                 }
                             }
-                        if (error.isNotEmpty())
-                            item {
-                                Failure(error, "笔记加载失败") {
-                                    error = ""
-                                    reload()
-                                }
-                            }
+                        error?.let { failed ->
+                            item { Failure(failed, "笔记加载失败") { reload() } }
+                        }
                         item {
                             Column(Modifier.padding(16.dp)) {
                                 if (note.title.isNotEmpty())
@@ -658,7 +654,7 @@ internal fun DetailPage(
                                 Spacer(Modifier.width(10.dp))
                                 Surface(
                                     Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                                        enabled = !loading && error.isEmpty()
+                                        enabled = !loading && error == null
                                     ) {
                                         target = ""
                                         replyAuthor = ""
@@ -717,6 +713,7 @@ internal fun DetailPage(
                                 )
                         }
                         item {
+                            val failed = commentError
                             if (busy)
                                 Box(
                                     Modifier.fillMaxWidth().padding(20.dp),
@@ -724,9 +721,9 @@ internal fun DetailPage(
                                 ) {
                                     CircularProgressIndicator()
                                 }
-                            else if (commentError.isNotEmpty())
-                                Failure(commentError, "评论加载失败") { loadComments() }
-                            else if (!loading && error.isEmpty() && !more)
+                            else if (failed != null)
+                                Failure(failed.failure, "评论加载失败") { loadComments(failed.reset) }
+                            else if (!loading && error == null && !more)
                                 Box(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     contentAlignment = androidx.compose.ui.Alignment.Center,
@@ -805,7 +802,7 @@ internal fun DetailPage(
                                                         "comments" ->
                                                             scope.launch {
                                                                 list.animateScrollToItem(
-                                                                    (if (error.isNotEmpty()) 1
+                                                                    (if (error != null) 1
                                                                     else 0) +
                                                                         (if (urls.isNotEmpty()) 1
                                                                         else 0) +

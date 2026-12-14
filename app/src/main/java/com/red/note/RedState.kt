@@ -36,7 +36,7 @@ internal class FeedMemory {
 
 internal class AccountProfileMemory {
     var profile by mutableStateOf<JSONObject?>(null)
-    var failure by mutableStateOf("")
+    var failure by mutableStateOf<ApiFailure?>(null)
 }
 
 internal class RedState(app: Application) : AndroidViewModel(app) {
@@ -89,7 +89,10 @@ internal class RedState(app: Application) : AndroidViewModel(app) {
 
     val commentValues = mutableStateMapOf<String, JSONObject>()
     val deletedComments = mutableStateListOf<String>()
-    var lastFailure by mutableStateOf<ApiFailure?>(null)
+    var checkingSession by mutableStateOf(false)
+        private set
+    var checkFailure by mutableStateOf<ApiFailure?>(null)
+        private set
     val jsonLists = LinkedHashMap<String, JsonMemory>()
     var openingDetail: Pair<Note, GalleryFlight>? = null
     val details = LinkedHashMap<Note, DetailMemory>()
@@ -151,48 +154,60 @@ internal class RedState(app: Application) : AndroidViewModel(app) {
         val generation = epoch
         val account = runtime.active
         val result =
-            try {
-                suspendCancellableCoroutine<JSONObject> { continuation ->
-                    runtime.worker.execute {
-                        if (!continuation.isActive) return@execute
-                        if (runtime.active !== account) {
-                            continuation.resumeWithException(CancellationException("账号已变化"))
-                            return@execute
-                        }
-                        try {
-                            val output = runtime.invoke(method, args)
-                            val json =
-                                when (output) {
-                                    is JSONObject -> output
-                                    is Map<*, *> -> JSONObject(output)
-                                    else -> JSONObject()
-                                }
-                            if (continuation.isActive) continuation.resume(json)
-                        } catch (e: Exception) {
-                            if (continuation.isActive) continuation.resumeWithException(e)
-                        }
+            suspendCancellableCoroutine<JSONObject> { continuation ->
+                runtime.worker.execute {
+                    if (!continuation.isActive) return@execute
+                    if (runtime.active !== account) {
+                        continuation.resumeWithException(CancellationException("账号已变化"))
+                        return@execute
+                    }
+                    try {
+                        val output = runtime.invoke(method, args)
+                        val json =
+                            when (output) {
+                                is JSONObject -> output
+                                is Map<*, *> -> JSONObject(output)
+                                else -> JSONObject()
+                            }
+                        if (continuation.isActive) continuation.resume(json)
+                    } catch (e: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(e)
                     }
                 }
-            } catch (e: ApiFailure) {
-                if (generation == epoch && runtime.active === account) lastFailure = e
-                throw e
             }
         if (
             generation != epoch ||
-                method !in listOf("session", "logout") && runtime.active !== account
+                method !in listOf("session", "logout", "checkSession") && runtime.active !== account
         )
             throw CancellationException("账号已变化")
         return result
+    }
+
+    suspend fun checkSession() {
+        if (checkingSession) return
+        checkingSession = true
+        checkFailure = null
+        try {
+            call("checkSession")
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            checkFailure = e as? ApiFailure ?: ApiFailure("client", "暂时无法检查登录状态，请重试")
+        } finally {
+            checkingSession = false
+            refreshSession()
+        }
     }
 
     suspend fun refreshSession() {
         val before = userId
         val signedIn = loggedIn
         session = call("session")
+        if (session.optLong("verifiedAt") > 0 && !session.optBoolean("loginRequired"))
+            checkFailure = null
         if (before != userId || signedIn != loggedIn) {
             epoch++
             jsonLists.clear()
-            lastFailure = null
+            checkFailure = null
             interactions.clear()
             feeds.clear()
             accountProfile = AccountProfileMemory()

@@ -73,12 +73,30 @@ internal fun LoginPrompt(activity: MainActivity, title: String, fill: Boolean = 
     }
 }
 
+internal fun Exception.asRequestFailure(fallback: String = "加载失败"): ApiFailure =
+    this as? ApiFailure ?: ApiFailure("client", message.orEmpty().ifBlank { fallback })
+
+// Refresh and pagination use different cursors, even when the visible rows are identical.
+internal class PageLoadFailure(val failure: ApiFailure, val reset: Boolean)
+
 @Composable
-internal fun Failure(error: String, title: String = "加载失败", retry: () -> Unit) {
+internal fun recoveryAction(
+    failure: ApiFailure,
+    openLogin: (String?, () -> Unit) -> Unit,
+    onRecovered: () -> Unit,
+): () -> Unit {
+    // Disposing this screen or replacing this specific failure cancels its pending recovery.
+    val scope = key(failure) { rememberCoroutineScope() }
+    val latest by rememberUpdatedState(onRecovered)
+    return tapAction {
+        openLogin(failure.verificationUrl) { scope.launch { latest() } }
+    }
+}
+
+@Composable
+internal fun Failure(failure: ApiFailure, title: String = "加载失败", retry: () -> Unit) {
     val activity = LocalContext.current as? MainActivity
-    val failure = activity?.state?.lastFailure?.takeIf { it.message == error }
-    val login = failure?.kind == "login"
-    val verificationUrl = failure?.verificationUrl
+    val verificationUrl = failure.verificationUrl
     Column(
         Modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -91,21 +109,21 @@ internal fun Failure(error: String, title: String = "加载失败", retry: () ->
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
-        Text(error, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(failure.message, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(16.dp))
-        if (login || verificationUrl != null)
-            Button(onClick = tapAction { activity?.openLogin(verificationUrl) }) {
+        if (activity != null && (failure.kind == "login" || verificationUrl != null)) {
+            Button(onClick = recoveryAction(failure, activity::openLogin, retry)) {
                 Glyph(if (verificationUrl != null) "verified_user_outlined" else "login")
                 Spacer(Modifier.width(8.dp))
                 Text(if (verificationUrl != null) "前往官方安全验证" else "网页登录")
             }
-        else
+            TextButton(onClick = tapAction(retry)) { Text("重试此请求") }
+        } else
             OutlinedButton(onClick = tapAction(retry)) {
                 Glyph("refresh")
                 Spacer(Modifier.width(8.dp))
                 Text("重试")
             }
-        if (verificationUrl != null) TextButton(onClick = tapAction(retry)) { Text("重试此请求") }
     }
 }
 
@@ -280,13 +298,13 @@ internal fun NoteFeed(
     var more by memory::more
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var error by remember(memory) { mutableStateOf<PageLoadFailure?>(null) }
     val scope = rememberCoroutineScope()
     fun load(reset: Boolean = false) {
         if (busy) return
         busy = true
         refreshing = reset
-        error = ""
+        error = null
         scope.launch {
             try {
                 val previousCursor = if (reset) "" else cursor
@@ -339,7 +357,7 @@ internal fun NoteFeed(
                     )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                error = e.message ?: "加载失败"
+                error = PageLoadFailure(e.asRequestFailure(), reset)
             } finally {
                 busy = false
                 refreshing = false
@@ -387,7 +405,7 @@ internal fun NoteFeed(
                 (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= notes.size - 4
         }
     }
-    LaunchedEffect(nearEnd, notes.size) { if (nearEnd && more && !busy && error.isEmpty()) load() }
+    LaunchedEffect(nearEnd, notes.size) { if (nearEnd && more && !busy && error == null) load() }
     val pullState = rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
@@ -640,9 +658,10 @@ internal fun NoteFeed(
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
+                val failed = error
                 when {
                     busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error.isNotEmpty() -> Failure(error, "内容加载失败") { load() }
+                    failed != null -> Failure(failed.failure, "内容加载失败") { load(failed.reset) }
                     notes.isEmpty() -> EmptyContent("暂时没有内容")
                     more -> TextButton(onClick = tapAction { load() }) { Text("加载更多") }
                     else -> Text("没有更多内容", Modifier.padding(16.dp))
@@ -663,7 +682,7 @@ internal fun ProfilePage(
 ) {
     var data by remember { mutableStateOf(JSONObject()) }
     var refresh by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf("") }
+    var error by remember(args) { mutableStateOf<ApiFailure?>(null) }
     var following by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var followingBusy by remember { mutableStateOf(false) }
@@ -674,12 +693,12 @@ internal fun ProfilePage(
     val self = args["id"] == state.userId
     LaunchedEffect(refresh) {
         busy = true
-        error = ""
+        error = null
         try {
             data = state.call("profile", args)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            error = e.message.orEmpty()
+            error = e.asRequestFailure()
         } finally {
             busy = false
         }
@@ -796,7 +815,7 @@ internal fun ProfilePage(
                         },
                 )
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (error.isNotEmpty()) Failure(error, "资料加载失败") { refresh++ }
+                error?.let { Failure(it, "资料加载失败") { refresh++ } }
                 Text("笔记", Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp))
             }
         },
@@ -825,13 +844,13 @@ internal fun JsonList(
     var more by memory::more
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var error by remember(memory) { mutableStateOf<PageLoadFailure?>(null) }
     val scope = rememberCoroutineScope()
     fun load(reset: Boolean = false) {
         if (busy) return
         busy = true
         refreshing = reset
-        error = ""
+        error = null
         scope.launch {
             try {
                 val before = if (reset) "" else cursor
@@ -858,7 +877,7 @@ internal fun JsonList(
                 memory.loaded = true
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                error = e.message.orEmpty()
+                error = PageLoadFailure(e.asRequestFailure(), reset)
             } finally {
                 busy = false
                 refreshing = false
@@ -880,15 +899,16 @@ internal fun JsonList(
         }
     }
     LaunchedEffect(nearEnd, rows.size) {
-        if (nearEnd && more && !busy && error.isEmpty() && method != "privateChats") load()
+        if (nearEnd && more && !busy && error == null && method != "privateChats") load()
     }
     val footer: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+            val failed = error
             when {
                 busy -> CircularProgressIndicator()
-                error.isNotEmpty() ->
+                failed != null ->
                     Failure(
-                        error,
+                        failed.failure,
                         when (method) {
                             "boards" -> "专辑加载失败"
                             "searchUsers" -> "用户搜索失败"
@@ -897,7 +917,7 @@ internal fun JsonList(
                             else -> "消息加载失败"
                         },
                     ) {
-                        load()
+                        load(failed.reset)
                     }
                 more -> TextButton(onClick = tapAction { load() }) { Text("加载更多") }
                 rows.isEmpty() ->

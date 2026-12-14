@@ -189,7 +189,7 @@ internal fun HdrPicture(
     val context = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var drawable by remember(url) { mutableStateOf<android.graphics.drawable.Drawable?>(null) }
-    var error by remember(url) { mutableStateOf("") }
+    var error by remember(url) { mutableStateOf<ApiFailure?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(url, retry, loadEnabled) {
         if (!loadEnabled || drawable != null) return@LaunchedEffect
@@ -230,7 +230,7 @@ internal fun HdrPicture(
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            error = e.message.orEmpty()
+            error = e.asRequestFailure("图片加载失败")
         }
     }
     val currentTap by rememberUpdatedState(onTap)
@@ -254,6 +254,7 @@ internal fun HdrPicture(
             animation?.stop()
         }
     }
+    val failed = error
     if (drawable != null)
         AndroidView(
             factory = { ctx ->
@@ -268,9 +269,9 @@ internal fun HdrPicture(
             onRelease = { it.release() },
             modifier = modifier,
         )
-    else if (error.isNotEmpty())
-        Failure(error) {
-            error = ""
+    else if (failed != null)
+        Failure(failed) {
+            error = null
             retry++
         }
     else if (showProgress && loadEnabled) androidx.compose.material3.CircularProgressIndicator()

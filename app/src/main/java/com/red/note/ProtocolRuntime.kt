@@ -3,12 +3,12 @@ package com.red.note
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.webkit.CookieManager
 import com.red.note.protocol.RapSigner
 import com.red.note.protocol.WebSigner
 import com.red.note.protocol.LoginCookieSnapshot
 import com.red.note.protocol.VerificationPageUrl
-import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,12 +22,20 @@ import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-internal class ApiFailure(val kind: String, override val message: String, val verificationUrl: String? = null): Exception(message)
+internal class ApiFailure(
+    val kind: String,
+    override val message: String,
+    val verificationUrl: String? = null,
+    val http: Int? = null,
+    val verifyType: String? = null,
+    val businessCode: Int? = null,
+    val stage: String = kind,
+) : Exception(message)
 
 internal fun webAccessFailure(http: Int, verifyType: String?, verificationUrl: String, signedIn: Boolean): ApiFailure? {
     val (kind, message) = when {
         http == 401 && signedIn -> "login" to "服务端未接受当前网页登录，请重新登录"
-        http == 406 -> "signature" to "服务端拒绝了此次网页请求的签名"
+        http == 406 -> "signature" to "当前网页请求未被接受，请稍后重试"
         http != 461 && http != 471 -> return null
         verifyType == "301" -> "login" to "服务端要求重新网页登录"
         verifyType == "302" -> "signature" to "服务端要求刷新网页访问环境"
@@ -36,7 +44,7 @@ internal fun webAccessFailure(http: Int, verifyType: String?, verificationUrl: S
     }
     val type = verifyType?.takeIf { it.matches(Regex("[0-9]{1,6}")) }
     val status = if (type == null) "HTTP $http" else "HTTP $http / verifytype $type"
-    return ApiFailure(kind, "$message（$status）", verificationUrl.takeIf { kind == "verification" && it.isNotEmpty() })
+    return ApiFailure(kind, "$message（$status）", verificationUrl.takeIf { kind == "verification" && it.isNotEmpty() }, http, type)
 }
 
 internal class ProtocolRuntime(context: Context) {
@@ -54,24 +62,31 @@ internal class ProtocolRuntime(context: Context) {
         private set
     private var storageWarning: String? = null
     private var lastRequest: Map<String, Any?>? = null
-    private var blocked: ApiFailure? = null
-    private var blockedPath: String? = null
+    private var readFailed = false
+    private var guard = SessionGuard()
+    private val history = SessionHistory(appContext)
 
+    @Synchronized
     fun load() {
         if (loaded) return
+        readVault()
         loaded = true
+        if (active == null && !readFailed) {
+            guestSession = GuestSessionManager.load(appContext)
+            if (guestSession == null) GuestSessionManager.ensure(appContext) { s -> guestSession = s }
+        }
+    }
+
+    private fun readVault() {
         try {
             active = vault.load()
+            if (readFailed && active != null) history.record("recovered", "session")
+            readFailed = false
+            storageWarning = null
         } catch (_: Exception) {
-            storageWarning = "保存的会话无法读取，请重新登录"
-        }
-        if (active == null) {
-            guestSession = GuestSessionManager.load(appContext)
-            if (guestSession == null) {
-                GuestSessionManager.ensure(appContext) { s ->
-                    guestSession = s
-                }
-            }
+            readFailed = true
+            storageWarning = "无法读取本地登录信息，可重试读取或重新网页登录"
+            history.record("storageRead", "session")
         }
     }
 
@@ -90,40 +105,84 @@ internal class ProtocolRuntime(context: Context) {
             "sdk" to state?.optJSONObject("context")?.optString("sdk"),
             "webBuild" to state?.optJSONObject("context")?.optString("webBuild"),
             "warning" to storageWarning,
-            "webAccessFailure" to blocked?.message,
+            "readFailed" to readFailed,
+            "loginRequired" to (guard.invalid != null || active?.let { !hasIdentityCookie(it) } == true),
+            "verifiedAt" to guard.verifiedAt,
+            "history" to history.lines(),
             "lastRequest" to lastRequest,
             "systemFontWeight" to if (android.os.Build.VERSION.SDK_INT >= 31)
                 appContext.resources.configuration.fontWeightAdjustment.takeIf { it != Int.MAX_VALUE } ?: 0 else 0
         )
     }
 
-    fun accept(candidate: JSONObject, requireCurrentAccount: Boolean = false): Map<String, Any?> {
+    private val identityPath = "/api/sns/web/v2/user/me"
+
+    private fun hasIdentityCookie(session: JSONObject): Boolean {
+        val host = if (session.optString("region") == "rednote") "webapi.rednote.com" else "edith.xiaohongshu.com"
+        val header = SessionCookies.header(session, "https://$host$identityPath".toHttpUrl())
+        return LoginCookieSnapshot.select(session.optJSONObject("context")?.optString("a1").orEmpty(), header).isNotEmpty()
+    }
+
+    private fun identity(session: JSONObject, expected: String?): JSONObject {
+        val user = request(session, identityPath, false, rap = false, syncToBrowser = session === active)
+        validateIdentity(user, expected)
+        if (!hasIdentityCookie(session))
+            throw ApiFailure("login", "网页登录凭据已失效，请重新登录", stage = "missing")
+        return user
+    }
+
+    private fun report(method: String, e: ApiFailure) {
+        history.record(e.stage, method, e.http, e.verifyType, e.businessCode)
+        if (method != "login") guard.failed(method, e, SystemClock.elapsedRealtime())
+    }
+
+    private fun checkSession() {
+        if (readFailed) readVault()
+        if (readFailed) throw ApiFailure("storageRead", storageWarning.orEmpty())
+        val current = active ?: return
+        try {
+            identity(current, current.getJSONObject("user").accountId())
+            guard.verified(System.currentTimeMillis())
+            if (guard.recovered("userMe")) history.record("recovered", "userMe")
+            if (storageWarning != null) saveCurrent(current)
+        } catch (failure: ApiFailure) {
+            report("userMe", failure)
+            throw failure
+        }
+    }
+
+    fun accept(candidate: JSONObject, requireCurrentAccount: Boolean = false, cancelled: () -> Boolean = { false }) {
         load()
-        val user = request(candidate, "/api/sns/web/v2/user/me", false, rap = false, commonMns = true, syncToBrowser = false)
-        if (user.optBoolean("guest", true) || user.optString("user_id", user.optString("userid")).isBlank())
-            throw ApiFailure("login", "网页登录尚未完成，请扫码后再确认")
-        val previous = active?.optJSONObject("user")
-        if (requireCurrentAccount && previous != null &&
-            previous.optString("user_id", previous.optString("userid")) != user.optString("user_id", user.optString("userid")))
-            throw ApiFailure("login", "验证页面账号与应用账号不一致；请使用原账号完成验证")
-        val apiHost = if (candidate.optString("region") == "rednote") "webapi.rednote.com" else "edith.xiaohongshu.com"
-        val verifiedCookies = candidate.optJSONObject("cookies")?.optString(apiHost).orEmpty()
-        if (LoginCookieSnapshot.select(candidate.getJSONObject("context").getString("a1"), verifiedCookies).isEmpty())
-            throw ApiFailure("login", "登录校验后未取得有效凭据；请在网页完成登录后重试")
+        if (cancelled()) return
+        val previous = active?.optJSONObject("user")?.accountId()
+        val user = try {
+            identity(candidate, previous.takeIf { requireCurrentAccount })
+        } catch (e: ApiFailure) {
+            if (!cancelled()) report("login", e)
+            throw e
+        }
+        if (cancelled()) return
         candidate.put("user", user)
-        vault.save(candidate)
+        try {
+            vault.save(candidate)
+        } catch (_: Exception) {
+            history.record("storageWrite", "login")
+            throw ApiFailure("storageWrite", "新登录信息未能保存，原会话保持不变，请重试")
+        }
         active = candidate
-        blocked = null
-        blockedPath = null
+        if (previous != null && previous != user.accountId()) history.clear()
+        else history.record("recovered", "login")
+        guard = SessionGuard().apply { verified(System.currentTimeMillis()) }
+        readFailed = false
         storageWarning = null
-        return status()
     }
 
     fun logout() {
         vault.clear()
         active = null
-        blocked = null
-        blockedPath = null
+        guard = SessionGuard()
+        history.clear()
+        readFailed = false
         storageWarning = null
         lastRequest = null
         GuestSessionManager.ensure(appContext) { s -> guestSession = s }
@@ -133,7 +192,24 @@ internal class ProtocolRuntime(context: Context) {
         load()
         if (method == "session") return status()
         if (method == "logout") { logout(); return null }
+        if (method == "checkSession") { checkSession(); return null }
+        if (guard.pause(method, SystemClock.elapsedRealtime())) throw ApiFailure("paused", "已暂停自动加载")
+        if (readFailed) throw ApiFailure("storageRead", "无法读取登录信息，请到“账号与连接”重试读取")
+        guard.invalid?.let { throw it }
+        return try {
+            val result = execute(method, args)
+            if (guard.recovered(method)) history.record("recovered", method)
+            result
+        } catch (e: ApiFailure) {
+            if (active == null) throw e
+            if (e.kind in setOf("login", "signature", "verification", "business")) report(method, e)
+            if (e.http == 401 && e.verifyType == null)
+                throw guard.resolveUnauthorized(SystemClock.elapsedRealtime(), ::checkSession)
+            throw e
+        }
+    }
 
+    private fun execute(method: String, args: Map<*, *>): Any? {
         val guestAllowed = method in setOf(
             "home", "homeCategories", "search", "detail", "comments", "subComments",
             "suggestions", "searchFilters", "ask"
@@ -281,10 +357,6 @@ internal class ProtocolRuntime(context: Context) {
             else -> throw ApiFailure("unsupported", "不支持的操作")
         }
 
-        if (session === active) {
-            try { vault.save(session); storageWarning = null }
-            catch (_: Exception) { storageWarning = "请求已完成，但会话更新未保存；退出应用后可能需要重新登录" }
-        }
         return result.toMap()
     }
 
@@ -300,17 +372,14 @@ internal class ProtocolRuntime(context: Context) {
         val ctx = BrowserContext.signer(session.getJSONObject("context"))
         val ua = session.getString("ua")
         if (!BrowserContext.compatible(ua, ctx.platform))
-            throw ApiFailure("login", "本机保存的网页登录环境不一致，请重新登录（本地会话检查）")
+            throw ApiFailure("login", "本机保存的网页登录环境不一致，请重新登录（本地会话检查）", stage = "local")
 
-        val cookiesObj = session.optJSONObject("cookies")
-        var cookie = cookiesObj?.optString(url.host).orEmpty()
-        if (cookie.isBlank() && cookiesObj != null) {
-            cookie = cookiesObj.optString(if (abroad) "www.rednote.com" else "edith.xiaohongshu.com")
-                .ifBlank { if (abroad) "" else cookiesObj.optString("www.xiaohongshu.com") }
-        }
+        val cookie = SessionCookies.header(session, url)
+        if (session !== guestSession && LoginCookieSnapshot.select(ctx.a1, cookie).isEmpty())
+            throw ApiFailure("login", "此请求缺少有效的网页登录凭据，请检查登录状态", stage = "missing")
         val a1 = cookie.split(';').map { it.trim().split('=', limit = 2) }.firstOrNull { it.size == 2 && it[0] == "a1" }?.get(1)
         if (a1 != ctx.a1)
-            throw ApiFailure("login", "本机保存的网页登录凭据不一致，请重新登录（本地凭据检查）")
+            throw ApiFailure("login", "本机保存的网页登录凭据不一致，请重新登录（本地凭据检查）", stage = "local")
 
         val time = System.currentTimeMillis()
         val uid = session.optJSONObject("user")?.let { it.optString("user_id", it.optString("userid")) }.orEmpty()
@@ -334,9 +403,9 @@ internal class ProtocolRuntime(context: Context) {
 
         val start = System.nanoTime()
         try {
-            val requestClient = if(httpMethod != null) client.newBuilder().retryOnConnectionFailure(false).build() else client
+            val requestClient = if(post || httpMethod != null) client.newBuilder().retryOnConnectionFailure(false).build() else client
             requestClient.newCall(builder.build()).execute().use { response ->
-                lastRequest = mapOf("path" to path, "http" to response.code, "elapsedMs" to (System.nanoTime() - start) / 1000000,
+                lastRequest = mapOf("path" to path.replace(Regex("/board/[^/]+$"), "/board/…"), "http" to response.code, "elapsedMs" to (System.nanoTime() - start) / 1000000,
                     "time" to time)
                 val setCookies = response.headers.values("Set-Cookie")
                 if (setCookies.isNotEmpty()) updateCookies(session, url.toString(), setCookies, syncToBrowser)
@@ -351,13 +420,9 @@ internal class ProtocolRuntime(context: Context) {
                         GuestSessionManager.clear(appContext)
                         GuestSessionManager.ensure(appContext) { s -> guestSession = s }
                     }
-                    if (session === active || session === guestSession) {
-                        blocked = failure
-                        blockedPath = path
-                    }
                     throw failure
                 }
-                if (!response.isSuccessful) throw ApiFailure("http", "请求失败（HTTP ${response.code}）")
+                if (!response.isSuccessful) throw ApiFailure("http", "请求失败（HTTP ${response.code}）", http = response.code)
 
                 val buffer = ByteArrayOutputStream()
                 response.body.byteStream().use { stream ->
@@ -375,11 +440,8 @@ internal class ProtocolRuntime(context: Context) {
                 if (!json.optBoolean("success", code == 0) || (path.startsWith("/api/sns/web/v1/board") && code != 0)) {
                     val message = json.optString("msg", "服务暂不可用")
                     val reportedCode = json.optString("code").toIntOrNull() ?: json.optString("result").toIntOrNull()
-                    throw ApiFailure("business", if (reportedCode == null) message else "$message（业务码 $reportedCode）")
-                }
-                if ((session === active || session === guestSession) && blockedPath == path) {
-                    blocked = null
-                    blockedPath = null
+                    throw ApiFailure("business", if (reportedCode == null) message else "$message（业务码 $reportedCode）",
+                        http = response.code, businessCode = reportedCode)
                 }
                 return json.optJSONObject("data") ?: JSONObject()
             }
@@ -388,33 +450,23 @@ internal class ProtocolRuntime(context: Context) {
         }
     }
 
+    private fun saveCurrent(session: JSONObject) {
+        try {
+            vault.save(session)
+            if (storageWarning != null) history.record("recovered", "session")
+            storageWarning = null
+        } catch (_: Exception) {
+            storageWarning = "会话更新未保存，退出应用后可能需要重新登录"
+            history.record("storageWrite", "session")
+        }
+    }
+
     private fun updateCookies(session: JSONObject, urlText: String, values: List<String>, syncToBrowser: Boolean) {
-        val url = urlText.toHttpUrl()
-        val snapshots = session.optJSONObject("cookies") ?: JSONObject().also { session.put("cookies", it) }
-        val parsed = values.mapNotNull { Cookie.parse(url, it) }
-        snapshots.keys().asSequence().toList().forEach { host ->
-            val target = "https://$host/api/sns/web/v1/homefeed".toHttpUrl()
-            val map = linkedMapOf<String, String>()
-            snapshots.optString(host).split(';').forEach { piece ->
-                val pair = piece.trim().split('=', limit = 2)
-                if (pair.size == 2) map[pair[0]] = pair[1]
-            }
-            parsed.forEach { cookie ->
-                val domainMatches = if (cookie.hostOnly) host == cookie.domain else host == cookie.domain || host.endsWith(".${cookie.domain}")
-                if (domainMatches && (cookie.expiresAt <= System.currentTimeMillis() || cookie.matches(target))) {
-                    if (cookie.expiresAt <= System.currentTimeMillis()) map.remove(cookie.name) else map[cookie.name] = cookie.value
-                }
-            }
-            snapshots.put(host, map.entries.joinToString("; ") { "${it.key}=${it.value}" })
-        }
-        if (session === active) {
-            try { vault.save(session); storageWarning = null }
-            catch (_: Exception) { storageWarning = "会话更新未保存；退出应用后可能需要重新登录" }
-        }
+        if (SessionCookies.update(session, urlText.toHttpUrl(), values) && session === active) saveCurrent(session)
         // Candidate verification never writes into the live login browser.
         if (!syncToBrowser) return
         main.post {
-            if (session !== active && session !== guestSession) return@post
+            if (session !== (active ?: guestSession)) return@post
             val manager = CookieManager.getInstance()
             var remaining = values.size
             values.forEach { manager.setCookie(urlText, it) {

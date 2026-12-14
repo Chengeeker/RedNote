@@ -39,7 +39,7 @@ internal fun AccountPage(
     fun refresh(sync: Boolean) {
         if (busy || !state.loggedIn) return
         busy = true
-        failure = ""
+        failure = null
         val account = state.userId
         val generation = state.epoch
         scope.launch {
@@ -77,7 +77,7 @@ internal fun AccountPage(
                         if (state.epoch == generation) memory.profile = result
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        failure = e.message.orEmpty()
+                        failure = e.asRequestFailure()
                     }
                     if (stats != null)
                         try {
@@ -100,7 +100,7 @@ internal fun AccountPage(
             }
         }
     }
-    LaunchedEffect(memory) { if (memory.profile == null && failure.isEmpty()) refresh(false) }
+    LaunchedEffect(memory) { if (memory.profile == null && failure == null) refresh(false) }
     val header: @Composable () -> Unit = {
         Column {
             ProfileHeader(
@@ -113,7 +113,7 @@ internal fun AccountPage(
                     GlyphButton("settings_outlined", "设置", action = settings)
                 },
             )
-            if (failure.isNotEmpty()) Failure(failure) { refresh(false) }
+            failure?.let { Failure(it) { refresh(false) } }
             if (state.loggedIn)
                 Row {
                     listOf("笔记", "收藏", "赞过").forEachIndexed { i, label ->

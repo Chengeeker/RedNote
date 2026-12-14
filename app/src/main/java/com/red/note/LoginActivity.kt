@@ -36,7 +36,7 @@ class LoginActivity: Activity() {
     @Volatile private var height = 0
     @Volatile private var pageStart = 0L
     private var lastAttemptFingerprint = ""
-    private var closed = false
+    @Volatile private var closed = false
     private var manualVerification = false
     private val runtime by lazy { ProtocolRuntime.get(this) }
     private val poll = object: Runnable {
@@ -241,7 +241,7 @@ class LoginActivity: Activity() {
             .put("region", region).put("cookies", snapshots)
         runtime.worker.execute {
             try {
-                runtime.accept(candidate, requireCurrentAccount = manualVerification)
+                runtime.accept(candidate, requireCurrentAccount = manualVerification) { closed }
                 handler.post {
                     if (!closed) {
                         setResult(RESULT_OK)
@@ -260,6 +260,11 @@ class LoginActivity: Activity() {
                 checking.set(false)
             }
         }
+    }
+
+    override fun finish() {
+        closed = true
+        super.finish()
     }
 
     override fun onDestroy() {

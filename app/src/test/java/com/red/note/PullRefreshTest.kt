@@ -63,6 +63,7 @@ class PullRefreshTest {
                 }
             }
             val content = compose.onNodeWithText("已有内容")
+            val failure = if (grid) "内容加载失败" else "回复加载失败"
             val initial = content.getUnclippedBoundsInRoot().top
             val list = compose.onNode(hasScrollAction())
             compose.mainClock.autoAdvance = false
@@ -77,7 +78,7 @@ class PullRefreshTest {
             list.performTouchInput { up() }
             compose.mainClock.advanceTimeBy(600)
             assertEquals(initial.value, content.getUnclippedBoundsInRoot().top.value, 1f)
-            assertNull(state.lastFailure)
+            compose.onNodeWithText(failure).assertDoesNotExist()
 
             list.performTouchInput {
                 down(Offset(center.x, 100f))
@@ -88,7 +89,9 @@ class PullRefreshTest {
             assertEquals(initial.value + 80f, content.getUnclippedBoundsInRoot().top.value, 2f)
             release.countDown()
             compose.mainClock.autoAdvance = true
-            compose.waitUntil(5000) { state.lastFailure != null }
+            compose.waitUntil(5000) {
+                compose.onAllNodesWithText(failure).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.waitForIdle()
             assertEquals(initial.value, content.getUnclippedBoundsInRoot().top.value, 1f)
             content.assertIsDisplayed()

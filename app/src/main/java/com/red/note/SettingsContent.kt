@@ -297,19 +297,51 @@ internal fun SettingsContent(
                 }
             }
             "账号与连接" -> {
-                Section("登录与会话", true) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            if (state.loggedIn) "已保存登录状态" else "尚未登录",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text("请在官方网页完成扫码或验证码。登录校验通过后才保存新会话。")
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = tapAction { activity.openLogin() }) {
-                            Glyph("login")
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (state.loggedIn) "重新网页登录" else "网页登录")
+                val readFailed = state.session.optBoolean("readFailed")
+                val checking = state.checkingSession
+                val verified = state.session.optLong("verifiedAt")
+                val failure = state.checkFailure
+                val checkable = state.loggedIn || readFailed
+                val available = !checking && !activity.loginBusy
+                Section("登录与会话") {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val label = when {
+                            checking -> "正在检查登录状态…"
+                            readFailed -> "本地会话读取失败"
+                            !state.loggedIn -> "尚未登录"
+                            state.session.optBoolean("loginRequired") -> "需要重新登录"
+                            failure?.verificationUrl != null -> "需要安全验证"
+                            failure != null -> "登录状态待确认"
+                            verified > 0 -> "登录核验通过"
+                            else -> "已保存登录信息，尚未核验"
+                        }
+                        Text(label, style = MaterialTheme.typography.titleMedium)
+                        val warning = state.session.opt("warning") as? String
+                        if (warning != null) Text(warning, color = MaterialTheme.colorScheme.error)
+                        if (!checking && failure != null && failure.message != warning)
+                            Text(failure.message, color = MaterialTheme.colorScheme.error)
+                        if (verified > 0 && !state.session.optBoolean("loginRequired")) {
+                            val time = android.text.format.DateFormat.format("MM-dd HH:mm:ss", verified)
+                            Text("上次核验通过时间 $time", style = MaterialTheme.typography.bodyMedium)
+                        } else if (!checkable) Text("请在官方网页完成登录，校验通过后才会保存新会话。")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (failure?.verificationUrl != null) {
+                                Button(enabled = available, onClick = tapAction { activity.openLogin(failure.verificationUrl) }) {
+                                    Text("前往官方安全验证")
+                                }
+                            }
+                            if (checkable) {
+                                Button(enabled = available, onClick = tapAction { scope.launch { state.checkSession() } }) {
+                                    Text(if (readFailed) "重试读取" else "检查登录状态")
+                                }
+                                TextButton(enabled = available, onClick = tapAction { activity.openLogin() }) {
+                                    Text("重新网页登录")
+                                }
+                            } else {
+                                Button(enabled = available, onClick = tapAction { activity.openLogin() }) {
+                                    Text("网页登录")
+                                }
+                            }
                         }
                     }
                 }
@@ -352,14 +384,15 @@ internal fun SettingsContent(
                         }
                     }
                 }
-                (state.session.opt("webAccessFailure") as? String)?.let { failure ->
+                val events = state.session.optJSONArray("history")
+                if (events != null && events.length() > 0) {
                     Spacer(Modifier.height(16.dp))
-                    Section {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("最近一次网页访问异常", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
+                    Section("登录与访问记录") {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("近 7 天的异常和恢复记录，仅保存在本机。", style = MaterialTheme.typography.bodyMedium)
                             androidx.compose.foundation.text.selection.SelectionContainer {
-                                Text(failure)
+                                Text((0 until events.length()).joinToString("\n\n") { events.optString(it) },
+                                    style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -371,11 +404,11 @@ internal fun SettingsContent(
                             headlineContent = {
                                 Text(
                                     "退出登录",
-                                    color = Color(0xFFFF5252),
+                                    color = MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.Bold,
                                 )
                             },
-                            leadingContent = { Glyph("logout_rounded", tint = Color(0xFFFF5252)) },
+                            leadingContent = { Glyph("logout_rounded", tint = MaterialTheme.colorScheme.error) },
                             modifier = Modifier.clickable { dialog = "logout" },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )

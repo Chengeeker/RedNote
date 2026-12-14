@@ -106,11 +106,15 @@ class MainActivity : ComponentActivity() {
         }
 
     internal var loginBusy by mutableStateOf(false)
+    private var onLoginSuccess: (() -> Unit)? = null
     private val login =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val recover = onLoginSuccess
+            onLoginSuccess = null
             lifecycleScope.launch {
                 try {
                     state.refreshSession()
+                    if (result.resultCode == RESULT_OK && state.loggedIn) recover?.invoke()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     state.message = e.message.orEmpty()
@@ -167,7 +171,7 @@ class MainActivity : ComponentActivity() {
         profileReturns.clear()
     }
 
-    internal fun openLogin(verificationUrl: String? = null) {
+    internal fun openLogin(verificationUrl: String? = null, onRecovered: (() -> Unit)? = null) {
         if (loginBusy) return
         creatorStats?.cancel()
         if (verificationUrl != null && !VerificationPageUrl.isTrusted(verificationUrl)) {
@@ -175,6 +179,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         loginBusy = true
+        val previousId = state.userId
+        val generation = state.epoch
+        onLoginSuccess = onRecovered?.let { retry ->
+            { if (previousId.isNotBlank() && previousId == state.userId && generation == state.epoch) retry() }
+        }
         try {
             login.launch(
                 Intent(this, LoginActivity::class.java)
@@ -182,6 +191,7 @@ class MainActivity : ComponentActivity() {
                     .putExtra("verification_url", verificationUrl.orEmpty())
             )
         } catch (e: Exception) {
+            onLoginSuccess = null
             loginBusy = false
             state.message = e.message.orEmpty()
         }

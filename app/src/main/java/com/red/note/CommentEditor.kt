@@ -77,7 +77,7 @@ internal fun CommentEditor(
         }
     var busy by remember { mutableStateOf(false) }
     var hiding by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf("") }
+    var failure by remember(note.id, target, state.epoch) { mutableStateOf<ApiFailure?>(null) }
     var inputHint by remember { mutableStateOf("") }
     var emojiPanel by rememberSaveable { mutableStateOf(false) }
     var voicePending by rememberSaveable { mutableStateOf(false) }
@@ -271,7 +271,7 @@ internal fun CommentEditor(
                                 tapAction {
                                     if (busy || hiding) return@tapAction
                                     busy = true
-                                    failure = ""
+                                    failure = null
                                     val content = draft.text.trim()
                                     scope.launch {
                                         try {
@@ -286,7 +286,7 @@ internal fun CommentEditor(
                                                 )
                                             } catch (e: Exception) {
                                                 if (e is CancellationException) throw e
-                                                failure = e.message.orEmpty().ifBlank { "发送失败，请重试" }
+                                                failure = e.asRequestFailure("发送失败，请重试")
                                                 return@launch
                                             }
                                             latestSent()
@@ -331,20 +331,22 @@ internal fun CommentEditor(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                    if (failure.isNotEmpty()) {
+                    failure?.let { requestFailure ->
                         Text(
-                            failure,
+                            requestFailure.message,
                             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             color = MaterialTheme.colorScheme.error,
                         )
-                        val requestFailure = state.lastFailure?.takeIf { it.message == failure }
-                        val verificationUrl = requestFailure?.verificationUrl
-                        if (requestFailure?.kind == "login" || verificationUrl != null) {
+                        val verificationUrl = requestFailure.verificationUrl
+                        if (requestFailure.kind == "login" || verificationUrl != null) {
                             TextButton(
-                                onClick = tapAction { activity.openLogin(verificationUrl) },
+                                onClick = recoveryAction(requestFailure, activity::openLogin) {
+                                    failure = null
+                                    inputHint = "草稿已保留，请确认后再次发送"
+                                },
                                 modifier = Modifier.padding(horizontal = 12.dp),
                             ) {
-                                Text(if (verificationUrl != null) "前往官方安全验证" else "网页登录后重试")
+                                Text(if (verificationUrl != null) "前往官方安全验证" else "网页登录")
                             }
                         }
                     }

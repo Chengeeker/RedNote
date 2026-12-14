@@ -558,29 +558,6 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                         )
                                                                             back()
                                                                     },
-                                                                    actions = {
-                                                                        if (
-                                                                            route.section == "账号与连接"
-                                                                        )
-                                                                            GlyphButton(
-                                                                                "refresh",
-                                                                                "刷新状态",
-                                                                            ) {
-                                                                                scope.launch {
-                                                                                    runCatching {
-                                                                                            state
-                                                                                                .refreshSession()
-                                                                                        }
-                                                                                        .onFailure {
-                                                                                            state
-                                                                                                .message =
-                                                                                                it
-                                                                                                    .message
-                                                                                                    .orEmpty()
-                                                                                        }
-                                                                                }
-                                                                            }
-                                                                    },
                                                                 )
                                                                 SettingsContent(
                                                                     state,
