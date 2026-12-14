@@ -166,7 +166,7 @@ class PrivateChatActivity : Activity() {
 
     private fun showChat(refresh: Boolean = false) {
         val session = browserSession
-        if (session == null || ProtocolRuntime.get(this).active !== session) {
+        if (session == null || !ProtocolRuntime.get(this).canUseBrowser(session)) {
             finish()
             return
         }

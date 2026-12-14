@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SessionGuardTest {
+    @Test fun identityRejectionSurvivesRestartUntilTheSameAccountIsVerified() {
+        val session = JSONObject()
+        val guard = SessionGuard()
+        guard.failed("userMe", ApiFailure("login", "mismatch"), 10L)
+        assertTrue(guard.persistRestriction(session, true))
+        val restored = SessionGuard().apply { restore(JSONObject(session.toString())) }
+        assertNotNull(restored.invalid)
+        assertTrue(restored.pause("unread", 123_000L))
+        assertTrue(restored.persistRestriction(session, false))
+        restored.verified(1234L)
+        assertNull(SessionGuard().apply { restore(session) }.invalid)
+        assertNull(restored.invalid)
+    }
+
     @Test fun identityRequiresAnExplicitNonGuestAndTheSameUser() {
         validateIdentity(JSONObject("""{"guest":false,"userid":"a"}"""), "a")
         fun stage(json: String) = assertThrows(ApiFailure::class.java) {

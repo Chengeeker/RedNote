@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 CreatorStatsSync(
                     this,
                     ids.filter { it.matches(Regex("[A-Za-z0-9]{1,128}")) }.take(500).toSet(),
-                    { state.runtime.active === session },
+                    { state.runtime.canUseBrowser(session) },
                 ) { counts, error ->
                     if (creatorStats === task) creatorStats = null
                     if (next.isActive) {

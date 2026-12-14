@@ -18,11 +18,24 @@ internal fun validateIdentity(user: JSONObject, expectedId: String? = null) {
 internal class SessionGuard {
     var verifiedAt = 0L
         private set
-    var invalid: ApiFailure? = null
+    @Volatile var invalid: ApiFailure? = null
         private set
     private var nextProbe = 0L
     private var resumeOptional = 0L
     private val pending = mutableSetOf<String>()
+
+    fun restore(session: JSONObject?) {
+        if (session?.optBoolean("identityRejected") == true) {
+            invalid = ApiFailure("login", "上次账号核验未通过，请检查登录状态或重新登录")
+            pending.add("userMe")
+        }
+    }
+
+    fun persistRestriction(session: JSONObject, rejected: Boolean): Boolean {
+        if (session.optBoolean("identityRejected") == rejected) return false
+        if (rejected) session.put("identityRejected", true) else session.remove("identityRejected")
+        return true
+    }
 
     fun verified(now: Long) {
         verifiedAt = now

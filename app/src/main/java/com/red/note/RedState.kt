@@ -187,14 +187,17 @@ internal class RedState(app: Application) : AndroidViewModel(app) {
         if (checkingSession) return
         checkingSession = true
         checkFailure = null
+        var failed: ApiFailure? = null
         try {
             call("checkSession")
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            checkFailure = e as? ApiFailure ?: ApiFailure("client", "暂时无法检查登录状态，请重试")
+            failed = e as? ApiFailure ?: ApiFailure("client", "暂时无法检查登录状态，请重试")
         } finally {
             checkingSession = false
+            val checked = runtime.active
             refreshSession()
+            if (checked === runtime.active) checkFailure = failed
         }
     }
 

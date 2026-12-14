@@ -9,6 +9,7 @@ import com.red.note.protocol.RapSigner
 import com.red.note.protocol.WebSigner
 import com.red.note.protocol.LoginCookieSnapshot
 import com.red.note.protocol.VerificationPageUrl
+import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -63,7 +64,7 @@ internal class ProtocolRuntime(context: Context) {
     private var storageWarning: String? = null
     private var lastRequest: Map<String, Any?>? = null
     private var readFailed = false
-    private var guard = SessionGuard()
+    @Volatile private var guard = SessionGuard()
     private val history = SessionHistory(appContext)
 
     @Synchronized
@@ -80,6 +81,7 @@ internal class ProtocolRuntime(context: Context) {
     private fun readVault() {
         try {
             active = vault.load()
+            guard.restore(active)
             if (readFailed && active != null) history.record("recovered", "session")
             readFailed = false
             storageWarning = null
@@ -117,14 +119,21 @@ internal class ProtocolRuntime(context: Context) {
 
     private val identityPath = "/api/sns/web/v2/user/me"
 
-    private fun hasIdentityCookie(session: JSONObject): Boolean {
+    private fun identityUrl(session: JSONObject): String {
         val host = if (session.optString("region") == "rednote") "webapi.rednote.com" else "edith.xiaohongshu.com"
-        val header = SessionCookies.header(session, "https://$host$identityPath".toHttpUrl())
+        return "https://$host$identityPath"
+    }
+
+    fun canUseBrowser(session: JSONObject) =
+        active === session && guard.invalid == null && hasIdentityCookie(session)
+
+    private fun hasIdentityCookie(session: JSONObject): Boolean {
+        val header = SessionCookies.header(session, identityUrl(session).toHttpUrl())
         return LoginCookieSnapshot.select(session.optJSONObject("context")?.optString("a1").orEmpty(), header).isNotEmpty()
     }
 
-    private fun identity(session: JSONObject, expected: String?): JSONObject {
-        val user = request(session, identityPath, false, rap = false, syncToBrowser = session === active)
+    private fun identity(session: JSONObject, expected: String?, updates: MutableList<String>): JSONObject {
+        val user = request(session, identityPath, false, rap = false, identityCookies = updates)
         validateIdentity(user, expected)
         if (!hasIdentityCookie(session))
             throw ApiFailure("login", "网页登录凭据已失效，请重新登录", stage = "missing")
@@ -140,13 +149,27 @@ internal class ProtocolRuntime(context: Context) {
         if (readFailed) readVault()
         if (readFailed) throw ApiFailure("storageRead", storageWarning.orEmpty())
         val current = active ?: return
+        // A probe can rotate credentials. Don't associate another account's cookies with this account.
+        val probe = JSONObject(current.toString())
+        val updates = mutableListOf<String>()
+        val url = identityUrl(current)
         try {
-            identity(current, current.getJSONObject("user").accountId())
+            identity(probe, current.getJSONObject("user").accountId(), updates)
+            val wasRestricted = guard.persistRestriction(current, false)
             guard.verified(System.currentTimeMillis())
             if (guard.recovered("userMe")) history.record("recovered", "userMe")
-            if (storageWarning != null) saveCurrent(current)
+            if (updates.isNotEmpty()) updateCookies(current, url, updates)
+            if (wasRestricted || storageWarning != null) saveCurrent(current)
         } catch (failure: ApiFailure) {
             report("userMe", failure)
+            // Respect real deletions on errors. An unverified response cannot install a new login.
+            val revoked = updates.filter {
+                val cookie = Cookie.parse(url.toHttpUrl(), it)
+                cookie != null && cookie.expiresAt <= System.currentTimeMillis()
+            }
+            val restricted = guard.invalid != null && guard.persistRestriction(current, true)
+            if (revoked.isNotEmpty()) updateCookies(current, url, revoked)
+            if (restricted) saveCurrent(current)
             throw failure
         }
     }
@@ -155,8 +178,10 @@ internal class ProtocolRuntime(context: Context) {
         load()
         if (cancelled()) return
         val previous = active?.optJSONObject("user")?.accountId()
+        val updates = mutableListOf<String>()
+        val before = SessionCookies.header(candidate, identityUrl(candidate).toHttpUrl())
         val user = try {
-            identity(candidate, previous.takeIf { requireCurrentAccount })
+            identity(candidate, previous.takeIf { requireCurrentAccount }, updates)
         } catch (e: ApiFailure) {
             if (!cancelled()) report("login", e)
             throw e
@@ -170,6 +195,7 @@ internal class ProtocolRuntime(context: Context) {
             throw ApiFailure("storageWrite", "新登录信息未能保存，原会话保持不变，请重试")
         }
         active = candidate
+        if (updates.isNotEmpty()) syncBrowser(candidate, identityUrl(candidate), updates, before)
         if (previous != null && previous != user.accountId()) history.clear()
         else history.record("recovered", "login")
         guard = SessionGuard().apply { verified(System.currentTimeMillis()) }
@@ -361,7 +387,7 @@ internal class ProtocolRuntime(context: Context) {
     }
 
     private fun request(session: JSONObject, path: String, post: Boolean, body: JSONObject? = null,
-        query: Map<String, String> = emptyMap(), rap: Boolean = true, search: Boolean = false, commonMns: Boolean = true, syncToBrowser: Boolean = true, httpMethod: String? = null): JSONObject {
+        query: Map<String, String> = emptyMap(), rap: Boolean = true, search: Boolean = false, commonMns: Boolean = true, identityCookies: MutableList<String>? = null, httpMethod: String? = null): JSONObject {
         val abroad = session.optString("region") == "rednote"
         val origin = if (abroad) "https://www.rednote.com" else "https://www.xiaohongshu.com"
         val host = if (abroad) "https://webapi.rednote.com" else if (search) "https://so.xiaohongshu.com" else "https://edith.xiaohongshu.com"
@@ -408,13 +434,18 @@ internal class ProtocolRuntime(context: Context) {
                 lastRequest = mapOf("path" to path.replace(Regex("/board/[^/]+$"), "/board/…"), "http" to response.code, "elapsedMs" to (System.nanoTime() - start) / 1000000,
                     "time" to time)
                 val setCookies = response.headers.values("Set-Cookie")
-                if (setCookies.isNotEmpty()) updateCookies(session, url.toString(), setCookies, syncToBrowser)
+                if (setCookies.isNotEmpty()) {
+                    if (identityCookies != null) {
+                        identityCookies.addAll(setCookies)
+                        SessionCookies.update(session, url, setCookies)
+                    } else updateCookies(session, url.toString(), setCookies)
+                }
 
                 val verifyType = response.header("verifytype")
                 val verificationUrl = VerificationPageUrl.build(origin, response.code,
                     response.header("verifyuuid").orEmpty(), verifyType.orEmpty(),
                     response.header("x-biz").orEmpty(), response.header("verifymsg").orEmpty())
-                webAccessFailure(response.code, verifyType, verificationUrl, signedIn = session === active)?.let { failure ->
+                webAccessFailure(response.code, verifyType, verificationUrl, signedIn = session === active || path == identityPath)?.let { failure ->
                     if (response.code != 401 && session === guestSession) {
                         // 游客会话过期，清除并重新获取
                         GuestSessionManager.clear(appContext)
@@ -461,13 +492,21 @@ internal class ProtocolRuntime(context: Context) {
         }
     }
 
-    private fun updateCookies(session: JSONObject, urlText: String, values: List<String>, syncToBrowser: Boolean) {
+    private fun updateCookies(session: JSONObject, urlText: String, values: List<String>) {
         if (SessionCookies.update(session, urlText.toHttpUrl(), values) && session === active) saveCurrent(session)
-        // Candidate verification never writes into the live login browser.
-        if (!syncToBrowser) return
+        syncBrowser(session, urlText, values)
+    }
+
+    private fun syncBrowser(session: JSONObject, urlText: String, values: List<String>, before: String? = null) {
         main.post {
             if (session !== (active ?: guestSession)) return@post
             val manager = CookieManager.getInstance()
+            if (before != null) {
+                val browser = manager.getCookie(urlText).orEmpty()
+                val a1 = session.optJSONObject("context")?.optString("a1").orEmpty()
+                if (LoginCookieSnapshot.select(a1, browser).isEmpty() ||
+                    LoginCookieSnapshot.session(browser) != LoginCookieSnapshot.session(before)) return@post
+            }
             var remaining = values.size
             values.forEach { manager.setCookie(urlText, it) {
                 if (--remaining == 0) manager.flush()
