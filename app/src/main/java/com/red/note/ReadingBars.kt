@@ -1,5 +1,7 @@
 package com.red.note
 
+import dev.chengeeker.glass.currentGlass
+import dev.chengeeker.glass.customOptics
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clipToBounds
@@ -92,14 +94,20 @@ internal fun Modifier.readingSlide(bars: ReadingBars?, top: Boolean): Modifier =
 internal fun readingHeaderGlass(
     backdrop: GlassBackdrop, color: Color, enabled: Boolean, translucent: Boolean,
 ): Modifier? {
-    if (!enabled || Build.VERSION.SDK_INT < 33) return null
+    if (!enabled) return null
+    val custom = currentGlass()
+    if (Build.VERSION.SDK_INT < 33) {
+        if (custom == null || Build.VERSION.SDK_INT < 31) return null
+        return readingHeaderFrost(backdrop.layer, { backdrop.origin }, color, custom.blur)
+    }
     val source = remember(backdrop, color) { NavigationBackdrop(backdrop, color) }
     val tint = (if (color.red + color.green + color.blue < 1.5f) color else Color.White)
-        .copy(alpha = if (translucent) .70f else .92f)
+        .copy(alpha = if (custom != null || translucent) .70f else .92f)
     return Modifier.drawBackdrop(
         backdrop = source,
         shape = { RoundedCornerShape(0.dp) },
         effects = {
+            if (custom != null) return@drawBackdrop customOptics(custom, header = true)
             blur((if (translucent) 6.dp else 2.dp).toPx())
             val edge = minOf(24.dp.toPx(), size.height / 2f)
             if (edge > 0f) {
@@ -117,12 +125,12 @@ internal fun readingHeaderGlass(
 }
 
 @Composable
-internal fun readingHeaderFrost(layer: GraphicsLayer, origin: () -> Offset, color: Color): Modifier {
+internal fun readingHeaderFrost(layer: GraphicsLayer, origin: () -> Offset, color: Color, blur: Float = 20f): Modifier {
     if (Build.VERSION.SDK_INT < 31) return Modifier.background(color)
     val blurred = rememberGraphicsLayer()
     val position = remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
     return Modifier.onGloballyPositioned { position.value = it.positionInRoot() }.clipToBounds().drawWithContent {
-        blurred.renderEffect = BlurEffect(20.dp.toPx(), 20.dp.toPx(), TileMode.Clamp)
+        blurred.renderEffect = if (blur > 0f) BlurEffect(blur.dp.toPx(), blur.dp.toPx(), TileMode.Clamp) else null
         blurred.record {
             drawRect(color)
             translate(origin().x - position.value.x, origin().y - position.value.y) { drawLayer(layer) }

@@ -15,8 +15,8 @@ android {
         applicationId = "com.red.note"
         minSdk = 24
         targetSdk = 36
-        versionCode = 114
-        versionName = "1.1.46"
+        versionCode = 115
+        versionName = "1.1.47"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true; buildConfig = true }

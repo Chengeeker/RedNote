@@ -25,7 +25,7 @@ jobs:
         with:
           packages: 'platforms;android-36 build-tools;37.0.0'
       - name: Build Android Release with vital lint
-        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*PostMenuGlassTest' --tests '*FeedPrefetchTest' --tests '*FeedTailTest' --tests '*PreferencesTest.savingFeedPosition*'
+        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*PostMenuGlassTest' --tests '*FeedPrefetchTest' --tests '*FeedTailTest' --tests '*GlassStoreTest' --tests '*UnifiedGlassChoiceTest' --tests '*PreferencesTest.savingFeedPosition*'
       - name: Report menu regression failures
         if: failure()
         run: |

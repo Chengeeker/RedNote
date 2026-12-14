@@ -1,5 +1,8 @@
 package com.red.note
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.chengeeker.glass.controlLens
+import dev.chengeeker.glass.currentGlass
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +34,21 @@ internal fun GlassDecoration(
     translucent: Boolean = false,
 ) {
     val backdrop = LocalGlassBackdrop.current ?: return
+    if ((kind == 1 || kind == 3) && state.preferences.bool("liquidGlass")) {
+        val custom = currentGlass()
+        if (custom != null) {
+            val scene = if (kind == 1) Color.Black else LocalScaffoldColor.current
+            val dark = androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < .5f
+            val tint = when {
+                kind == 1 -> Color(0x66000000)
+                dark -> Color.Black.copy(alpha = .4f)
+                else -> Color(0xFFF5F5F5).copy(alpha = .42f)
+            }
+            val page = remember(backdrop, scene) { NavigationBackdrop(backdrop, scene) }
+            Box(modifier.controlLens(custom, page, tint, if (kind == 1) CircleShape else RoundedCornerShape(24.dp)))
+            return
+        }
+    }
     var gpuFailed by remember { mutableStateOf(false) }
     if (android.os.Build.VERSION.SDK_INT >= 33 && kind in listOf(1, 3) && !gpuFailed) {
         GlassDecorationGpu(

@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.*
 import kotlinx.coroutines.*
+import dev.chengeeker.glass.currentGlass
 
 internal class GlassBackdrop(val layer: GraphicsLayer, private val parent: GlassBackdrop? = null) {
     var coordinates: LayoutCoordinates? = null
@@ -119,6 +120,7 @@ internal fun GlassNavigation(state: RedState, selected: Int, choose: (Int) -> Un
     val icons = listOf("home_outlined", "chat_bubble_outline_rounded", "person_outline")
     val activeIcons = listOf("home_rounded", "chat_bubble_rounded", "person_rounded")
     if (view != null) {
+        val optics by rememberUpdatedState(currentGlass())
         DisposableEffect(view) {
             view.failure = {
                 failed = true
@@ -140,6 +142,7 @@ internal fun GlassNavigation(state: RedState, selected: Int, choose: (Int) -> Un
             translucent,
         ) {
             var lastFrame = 0L
+            var previousOptics = optics
             var previousLens = latest[0]
             var previousVelocity = 0f
             var previousRevision = -1L
@@ -170,7 +173,8 @@ internal fun GlassNavigation(state: RedState, selected: Int, choose: (Int) -> Un
                     readLabels ||
                         previousOrigin != origin ||
                         (previousRevision != backdrop.revision && frame - lastRead >= 32_000_000L)
-                if (!readBackground && previousValues == values && previousVelocity == lensVelocity)
+                val custom = optics
+                if (!readBackground && previousValues == values && previousVelocity == lensVelocity && custom == previousOptics)
                     continue
                 val revision = backdrop.revision
                 var background: Bitmap? = null
@@ -210,7 +214,8 @@ internal fun GlassNavigation(state: RedState, selected: Int, choose: (Int) -> Un
                         lensVelocity = lensVelocity,
                         selectedLabels = activeLabels,
                         generation = currentGeneration,
-                        translucent = translucent,
+                        translucent = translucent || custom != null,
+                        custom = custom,
                     ) {
                         done.complete(it)
                     }
@@ -225,6 +230,7 @@ internal fun GlassNavigation(state: RedState, selected: Int, choose: (Int) -> Un
                             previousOrigin = origin
                         }
                         previousVelocity = lensVelocity
+                        previousOptics = custom
                         previousValues = values
                     } else {
                         generation = -1
