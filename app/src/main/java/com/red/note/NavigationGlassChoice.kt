@@ -108,10 +108,10 @@ fun NavigationGlassChoice(
                     val limit = if (presets.isEmpty()) 360.dp else
                         (configuration.screenHeightDp.dp - 240.dp).coerceIn(240.dp, 540.dp)
                     Column(Modifier.heightIn(max = limit).verticalScroll(rememberScrollState()).selectableGroup()) {
-                        GlassChoiceRow("false", "通透磨砂", "底色更厚实，可读性更高", !custom && !translucent) {
+                        GlassChoiceRow("false", "通透磨砂", null, !custom && !translucent) {
                             feedback(); model.disableGlassPreset { onSelect(false); open = false }
                         }
-                        GlassChoiceRow("true", "经典玻璃", "更多背景透出，对比度更低", !custom && translucent) {
+                        GlassChoiceRow("true", "经典玻璃", null, !custom && translucent) {
                             feedback(); model.disableGlassPreset { onSelect(true); open = false }
                         }
                         val hint = if (presets.isEmpty()) "调整折射、色散、模糊和高光" else "调整参数或管理已存方案"
@@ -139,14 +139,14 @@ fun NavigationGlassChoice(
 }
 
 @Composable
-private fun GlassChoiceRow(tag: String, title: String, summary: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.testTag("glass-choice-row-$tag").fillMaxWidth().heightIn(min = 72.dp)
+private fun GlassChoiceRow(tag: String, title: String, summary: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.testTag("glass-choice-row-$tag").fillMaxWidth().heightIn(min = if (summary == null) 56.dp else 72.dp)
         .selectable(selected = selected, role = Role.RadioButton,
             interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-        .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(vertical = if (summary == null) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             GlassChoiceText(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            GlassChoiceText(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (summary != null) GlassChoiceText(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(16.dp))
         RadioButton(selected, null, modifier = Modifier.testTag("glass-choice-radio-$tag"))
