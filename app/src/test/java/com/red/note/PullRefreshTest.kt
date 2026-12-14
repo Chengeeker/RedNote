@@ -87,6 +87,11 @@ class PullRefreshTest {
             }
             compose.mainClock.advanceTimeBy(600)
             assertEquals(initial.value + 70f, content.getUnclippedBoundsInRoot().top.value, 2f)
+            compose.onNodeWithText("正在刷新...").assertIsDisplayed()
+            compose.onAllNodes(
+                SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo),
+                useUnmergedTree = true,
+            ).assertCountEquals(1)
             release.countDown()
             compose.mainClock.autoAdvance = true
             compose.waitUntil(5000) {

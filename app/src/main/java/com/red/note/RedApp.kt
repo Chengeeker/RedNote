@@ -303,10 +303,10 @@ internal fun NoteFeed(
     var refreshing by remember { mutableStateOf(false) }
     var error by remember(memory) { mutableStateOf<PageLoadFailure?>(null) }
     val scope = rememberCoroutineScope()
-    fun load(reset: Boolean = false) {
+    fun load(reset: Boolean = false, fromPull: Boolean = false) {
         if (busy) return
         busy = true
-        refreshing = reset
+        refreshing = fromPull
         error = null
         scope.launch {
             try {
@@ -411,7 +411,7 @@ internal fun NoteFeed(
     LaunchedEffect(nearEnd, notes.size) { if (nearEnd && more && !busy && error == null) load() }
     ReadingRefresh(
         isRefreshing = refreshing,
-        onRefresh = tapAction { load(true) },
+        onRefresh = tapAction { load(reset = true, fromPull = true) },
         modifier = modifier,
         topInset = topPadding,
         failed = error != null,
@@ -653,6 +653,7 @@ internal fun NoteFeed(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val failed = error
                 when {
+                    refreshing -> Unit
                     busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     failed != null -> Failure(failed.failure, "内容加载失败") { load(failed.reset) }
                     notes.isEmpty() -> EmptyContent("暂时没有内容")
@@ -839,10 +840,10 @@ internal fun JsonList(
     var refreshing by remember { mutableStateOf(false) }
     var error by remember(memory) { mutableStateOf<PageLoadFailure?>(null) }
     val scope = rememberCoroutineScope()
-    fun load(reset: Boolean = false) {
+    fun load(reset: Boolean = false, fromPull: Boolean = false) {
         if (busy) return
         busy = true
-        refreshing = reset
+        refreshing = fromPull
         error = null
         scope.launch {
             try {
@@ -898,6 +899,7 @@ internal fun JsonList(
         Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
             val failed = error
             when {
+                refreshing -> Unit
                 busy -> CircularProgressIndicator()
                 failed != null ->
                     Failure(
@@ -935,7 +937,7 @@ internal fun JsonList(
     else
         ReadingRefresh(
             isRefreshing = refreshing,
-            onRefresh = tapAction { load(true) },
+            onRefresh = tapAction { load(reset = true, fromPull = true) },
             failed = error != null,
             enabled = !busy,
             resetKey = memory,
