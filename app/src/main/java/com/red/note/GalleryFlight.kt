@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -29,7 +32,53 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal data class GalleryAnchor(val viewport: Rect, val crop: Boolean = false)
+internal data class GalleryAnchor(
+    val viewport: Rect,
+    val crop: Boolean = false,
+    val visible: Rect = viewport,
+    val obscured: Float = 0f,
+) {
+    val retainedHeight: Float get() = if (obscured > 0f) visible.top - viewport.top else 0f
+
+    // Travel on the full image plane. Reveal the portion above the bar only on the fullscreen
+    // half of the flight. Reversing at any progress must produce exactly the same clip.
+    fun clipTo(destination: Rect, fraction: Float): Rect {
+        val clip = androidx.compose.ui.geometry.lerp(visible, destination, fraction)
+        if (obscured == 0f) return clip
+        val imageTop = clip.top - obscured * (1f - fraction)
+        val t = (fraction * 2f - 1f).coerceIn(0f, 1f)
+        val edge = visible.top + minOf(0f, destination.top - visible.top) * t * t * (3f - 2f * t)
+        val top = maxOf(imageTop, edge).coerceAtMost(clip.bottom)
+        return Rect(clip.left, top, clip.right, clip.bottom)
+    }
+}
+
+internal fun galleryAnchor(bounds: Rect, visible: Rect, header: Rect?, crop: Boolean = false): GalleryAnchor? {
+    if (bounds.isEmpty || visible.isEmpty) return null
+    // Only the page's top overlay can mask the upper edge. Ancestor clipping still applies.
+    if (header == null || header.isEmpty || header.top > visible.top || header.bottom <= visible.top ||
+        header.left >= visible.right || header.right <= visible.left
+    ) return GalleryAnchor(bounds, crop, visible)
+    if (header.bottom >= visible.bottom) return null
+    return GalleryAnchor(bounds, crop, Rect(visible.left, header.bottom, visible.right, visible.bottom),
+        header.bottom - visible.top)
+}
+
+internal class GalleryHeader { var coordinates: LayoutCoordinates? = null }
+internal val LocalGalleryHeader = staticCompositionLocalOf<GalleryHeader?> { null }
+internal val LocalGalleryProgress = staticCompositionLocalOf<State<Float>?> { null }
+
+internal fun Modifier.trackGalleryHeader(header: GalleryHeader): Modifier =
+    onPlaced { header.coordinates = it }
+
+// Freeze in the same root coordinates as the route overlay before the page is disposed.
+internal fun LayoutCoordinates.imageAnchor(header: GalleryHeader?, crop: Boolean = false): GalleryAnchor? {
+    if (!isAttached) return null
+    val bar = header?.coordinates?.takeIf {
+        it.isAttached && it.findRootCoordinates() === findRootCoordinates()
+    }?.boundsInRoot()
+    return galleryAnchor(galleryViewport(), boundsInRoot(), bar, crop)
+}
 
 internal data class GalleryPlane(val bitmap: ImageBitmap, val rect: Rect)
 
@@ -105,7 +154,10 @@ internal class GalleryReversal(val motion: GalleryMotion) {
 
 internal class ImageOrigin {
     var bitmap: ImageBitmap? = null
-    var viewport: Rect? = null
+    var layout: LayoutCoordinates? = null
+    var header: GalleryHeader? = null
+
+    fun anchor() = layout?.imageAnchor(header, crop = true)
 }
 
 internal val LocalGalleryMotion = staticCompositionLocalOf<GalleryMotion?> { null }
@@ -134,10 +186,24 @@ internal fun heroProgress(progress: Float, returning: Boolean): Float {
 }
 
 @Composable
-internal fun Modifier.hideGallerySource(scope: Any, index: Int): Modifier {
+internal fun Modifier.hideGallerySource(scope: Any, index: Int, detailPager: Boolean = false): Modifier {
     val motion = LocalGalleryMotion.current ?: return this
     if (motion.scope != scope) return this
-    return drawWithContent { if (!motion.hasFlight || motion.index != index) drawContent() }
+    val progress = LocalGalleryProgress.current ?: motion.progress
+    val landed = remember(motion, progress) {
+        derivedStateOf { motion.returning && progress.value <= motion.sourceDepth }
+    }
+    return drawWithContent {
+        if (!motion.hasFlight || motion.index != index || landed.value) {
+            drawContent()
+        } else if (!detailPager || motion.page !is Page.Detail) {
+            // The detail pager is the destination when a grid cover opens, not the source.
+            val strip = motion.anchor?.retainedHeight ?: 0f
+            if (strip > 0f) clipRect(bottom = strip.coerceAtMost(size.height)) {
+                this@drawWithContent.drawContent()
+            }
+        }
+    }
 }
 
 @Composable
@@ -165,7 +231,9 @@ internal fun GalleryFlightOverlay(
                 lerp(a.right, b.right, progress),
                 lerp(a.bottom, b.bottom, progress),
             )
-        val clip = interpolate(start.viewport, end).translate(-origin)
+        if (motion.returning && progressState.value <= motion.sourceDepth) return@Canvas
+        val clip = start.clipTo(end, progress).translate(-origin)
+        if (clip.isEmpty) return@Canvas
         val plane = interpolate(first, last).translate(-origin)
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
             translate(plane.left, plane.top) {

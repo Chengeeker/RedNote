@@ -253,10 +253,12 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
             else state.message = "用户主页地址无效"
         }
         val gallery: (Page.Gallery) -> Unit = { push(Route.Content(it)) }
+    val flightProgress = activeRedirect?.reversal?.progress?.asState()
         CompositionLocalProvider(
             LocalHapticsEnabled provides state.preferences.bool("haptics", true),
             LocalGlassBackdrop provides backdrop.takeIf { captureBottom },
             LocalGalleryMotion provides galleryMotion,
+            LocalGalleryProgress provides flightProgress,
             LocalTopic provides { keyword -> push(Route.Topic(keyword)) },
         ) {
             Box(Modifier.fillMaxSize().background(LocalScaffoldColor.current)) {
@@ -708,16 +710,14 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                     GalleryFlightOverlay(
                         motion,
                         Modifier.matchParentSize(),
-                        activeRedirect?.reversal?.progress?.asState() ?: motion.progress,
+                        flightProgress ?: motion.progress,
                     )
                     val galleryPage = motion.page as? Page.Gallery
                     val base = activeRedirect?.base ?: targetScreen
                     if (
                         !seeking && motion.returning && galleryPage != null && currentScreen == base
                     ) {
-                        val viewport =
-                            motion.anchor?.viewport
-                                ?: motion.flight?.anchor?.invoke(galleryPage.index)?.viewport
+                        val viewport = motion.anchor?.visible
                         if (viewport != null)
                             GalleryReturnTarget(viewport, Modifier.matchParentSize()) {
                                 if (stack.size == base.depth && stack.lastOrNull() == base.route) {

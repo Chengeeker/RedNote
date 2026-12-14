@@ -445,6 +445,7 @@ internal fun NoteFeed(
                                     appTextSize(13.sp).toDp().value
                                 })
                         .dp
+                val galleryHeader = LocalGalleryHeader.current
                 val origin = remember(note.id, note.source) { ImageOrigin() }
                 DisposableEffect(memory, note.id, origin) {
                     memory.imageOrigins[note.id] = origin
@@ -456,16 +457,18 @@ internal fun NoteFeed(
                 Card(
                     onClick =
                         tapAction {
-                            val anchor = origin.viewport?.let { GalleryAnchor(it, crop = true) }
+                            val anchor = origin.anchor()
                             state.openingDetail =
                                 note to
                                     GalleryFlight(
                                         origin.bitmap,
                                         { index ->
-                                            (memory.imageOrigins[note.id]?.viewport?.let {
-                                                    GalleryAnchor(it, crop = true)
-                                                } ?: anchor)
-                                                .takeIf { index == 0 }
+                                            val current = memory.imageOrigins[note.id]
+                                            when {
+                                                index != 0 -> null
+                                                current != null -> current.anchor()
+                                                else -> anchor
+                                            }
                                         },
                                         0,
                                     )
@@ -489,7 +492,10 @@ internal fun NoteFeed(
                             note.cover,
                             note.title,
                             Modifier.fillMaxSize()
-                                .onGloballyPositioned { origin.viewport = it.galleryViewport() }
+                                .onGloballyPositioned {
+                                    origin.layout = it
+                                    origin.header = galleryHeader
+                                }
                                 .hideGallerySource(note, 0),
                             onImageReady = { origin.bitmap = it },
                         )

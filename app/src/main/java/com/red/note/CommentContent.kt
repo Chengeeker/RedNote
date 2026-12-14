@@ -110,7 +110,8 @@ internal fun CommentRow(
                     remember(comment) {
                         comment.rows("pictures").filter { imageUrl(it).isNotEmpty() }
                     }
-                val anchors = remember(initial) { mutableMapOf<Int, GalleryAnchor>() }
+                val header = LocalGalleryHeader.current
+                val anchors = remember(initial) { mutableMapOf<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
                 pictures.forEachIndexed { index, pic ->
                     val original = originalImageUrl(pic)
                     var image by remember(pic) { mutableStateOf<ImageBitmap?>(null) }
@@ -125,11 +126,12 @@ internal fun CommentRow(
                         Modifier.padding(top = 8.dp)
                             .size(120.dp, 100.dp)
                             .onGloballyPositioned {
-                                anchors[index] = GalleryAnchor(it.galleryViewport(), crop = true)
+                                anchors[index] = it
                                 visible = it.boundsInWindow().height >= it.size.height * .5f
                             }
                             .hideGallerySource(initial, index)
                             .clickable {
+                                val frozen = anchors.mapValues { it.value.imageAnchor(header, crop = true) }
                                 gallery(
                                     Page.Gallery(
                                         pictures.map(::originalImageUrl),
@@ -137,7 +139,7 @@ internal fun CommentRow(
                                         name,
                                         previews = pictures.map(::imageUrl),
                                         heroScope = initial,
-                                        flight = GalleryFlight(image, anchors.toMap()::get, index),
+                                        flight = GalleryFlight(image, frozen::get, index),
                                     )
                                 )
                             }

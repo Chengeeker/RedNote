@@ -298,14 +298,16 @@ internal fun DetailPage(
     val menuLayer = layer.takeIf { state.preferences.bool("liquidGlass") }
     val classicMenu = state.preferences.bool("translucentNavigationGlass")
     val headerColor = LocalScaffoldColor.current
+    val galleryHeader = remember { GalleryHeader() }
     val glass = readingHeaderGlass(backdrop, headerColor, state.preferences.bool("liquidGlass"),
         state.preferences.bool("translucentNavigationGlass"))
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalGalleryHeader provides galleryHeader) {
             Box(Modifier.fillMaxSize()) {
                 val header: @Composable () -> Unit = {
                 Row(
                     Modifier.fillMaxWidth().height(52.dp).readingSlide(readingBars, top = true)
+                        .trackGalleryHeader(galleryHeader)
                         .then(glass ?: readingHeaderFrost(layer, { backdrop.origin }, headerColor)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -400,6 +402,9 @@ internal fun DetailPage(
                                         note.images.firstOrNull(),
                                         note.raw.optJSONObject("cover"),
                                     )
+                                val sourceLayout = remember {
+                                    mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+                                }
                                 var imageFrame by remember {
                                     mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
                                 }
@@ -410,7 +415,10 @@ internal fun DetailPage(
                                     Modifier.fillMaxWidth()
                                         .aspectRatio(ratio)
                                         .background(androidx.compose.ui.graphics.Color.Black)
-                                        .onGloballyPositioned { imageFrame = it.galleryViewport() }
+                                        .onGloballyPositioned {
+                                            sourceLayout.value = it
+                                            imageFrame = it.galleryViewport()
+                                        }
                                 ) {
                                     HorizontalPager(
                                         pager,
@@ -459,10 +467,9 @@ internal fun DetailPage(
                                                 .onGloballyPositioned {
                                                     viewport = it.galleryViewport()
                                                 }
-                                                .hideGallerySource(initial, i)
+                                                .hideGallerySource(initial, i, detailPager = true)
                                                 .clickable {
-                                                    val anchor =
-                                                        imageFrame?.let { GalleryAnchor(it) }
+                                                    val anchor = sourceLayout.value?.imageAnchor(galleryHeader)
                                                     gallery(
                                                         Page.Gallery(
                                                             urls,

@@ -25,6 +25,7 @@ internal fun FrostedDiscoveryLayout(
     header: @Composable () -> Unit,
 ) {
     val source = rememberGraphicsLayer()
+    val galleryHeader = remember { GalleryHeader() }
     val blur = rememberGraphicsLayer()
     val parentBackdrop = LocalGlassBackdrop.current
     val backdrop = remember(source, parentBackdrop) { GlassBackdrop(source, parentBackdrop) }
@@ -47,6 +48,7 @@ internal fun FrostedDiscoveryLayout(
                 }
         ) {
             CompositionLocalProvider(
+                LocalGalleryHeader provides galleryHeader,
                 LocalGlassBackdrop provides if (legacy) backdrop else parentBackdrop
             ) {
                 body()
@@ -54,7 +56,7 @@ internal fun FrostedDiscoveryLayout(
         }
 
         Box(
-            Modifier.fillMaxWidth().height(height).readingSlide(readingBars, top = true).clipToBounds().then(glass ?: Modifier.drawWithCache {
+            Modifier.fillMaxWidth().height(height).readingSlide(readingBars, top = true).trackGalleryHeader(galleryHeader).clipToBounds().then(glass ?: Modifier.drawWithCache {
                 val sigma = 20.dp.toPx()
                 val clipHeight = size.height
                 if (!legacy) {

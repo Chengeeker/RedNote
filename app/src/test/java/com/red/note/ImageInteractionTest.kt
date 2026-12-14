@@ -23,6 +23,30 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [35])
 class ImageInteractionTest {
     @Test
+    fun coverAndGalleryKeepTheirImagePlaneAndClipToTheVisibleHeaderEdge() {
+        val bounds = Rect(10f, -12f, 70f, 68f)
+        val visible = Rect(10f, 0f, 70f, 68f)
+        val screen = Rect(0f, 0f, 80f, 100f)
+        val header = Rect(0f, -20f, 80f, 28f)
+        for (crop in listOf(true, false)) {
+            val anchor = checkNotNull(galleryAnchor(bounds, visible, header, crop))
+            assertEquals(bounds, anchor.viewport)
+            assertEquals(crop, anchor.crop)
+            assertEquals(40f, anchor.retainedHeight, 0f)
+            assertEquals(Rect(10f, 28f, 70f, 68f), anchor.visible)
+            assertEquals(anchor.visible, anchor.clipTo(screen, 0f))
+            assertEquals(28f, anchor.clipTo(screen, .5f).top, 0f)
+            assertEquals(14f, anchor.clipTo(screen, .75f).top, 0f)
+            assertEquals(screen, anchor.clipTo(screen, 1f))
+        }
+        assertNull(galleryAnchor(bounds, visible, Rect(0f, 0f, 80f, 68f)))
+        assertNull(galleryAnchor(bounds, Rect.Zero, null))
+        val offscreen = checkNotNull(galleryAnchor(bounds, visible, Rect(0f, -50f, 80f, 0f)))
+        assertEquals(0f, offscreen.retainedHeight, 0f)
+        assertEquals(visible, offscreen.visible)
+    }
+
+    @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun hdrOriginalFadesLinearlyOnlyOnActivePage() {
         val context = RuntimeEnvironment.getApplication()
