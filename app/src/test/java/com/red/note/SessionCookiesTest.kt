@@ -1,19 +1,27 @@
 package com.red.note
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttp
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 // OkHttp's Android artifact loads its public suffix list from the APK's assets.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SessionCookiesTest {
+    @Before fun initializeAndroidCookieParser() {
+        // The test application does not reliably run AndroidX Startup before Cookie.parse.
+        OkHttp.initialize(RuntimeEnvironment.getApplication())
+    }
+
     private val api = "https://api.example.com/api/notes/list".toHttpUrl()
     private val other = "https://www.example.com/chat".toHttpUrl()
     private val chat = "https://api.example.com/chat/1".toHttpUrl()
