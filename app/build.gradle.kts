@@ -15,8 +15,8 @@ android {
         applicationId = "com.red.note"
         minSdk = 24
         targetSdk = 36
-        versionCode = 119
-        versionName = "1.1.51"
+        versionCode = 120
+        versionName = "1.2.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -41,6 +41,7 @@ dependencies {
     implementation("io.github.kyant0:backdrop:1.0.6")
     implementation("com.github.QWEA0:liquidglass:v2.0.11")
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.window:window:1.5.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("io.coil-kt:coil-compose:2.7.0")

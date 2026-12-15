@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -257,7 +259,9 @@ internal fun NoteFeed(
 ) {
     val activity = LocalContext.current as? MainActivity
     val cacheKey = "homeSnapshot:${state.userId}"
-    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val selectedNote = LocalSelectedNote.current
+    val screenWidth = LocalNoteViewport.current?.value?.toInt()
+        ?: androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val columns = if (screenWidth >= 840) 4 else if (screenWidth >= 600) 3 else 2
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaledBodySize = appTextSize(13.sp).value
@@ -369,6 +373,23 @@ internal fun NoteFeed(
     }
     LaunchedEffect(Unit) { if (notes.isEmpty()) load() }
     val grid = rememberLazyGridState(memory.index, memory.offset)
+    var previousColumns by remember(grid) { mutableIntStateOf(columns) }
+    if (previousColumns != columns) {
+        // Capture the old layout before the new lane count is measured. If the tapped card
+        // was visible, keep it in view. Otherwise preserve the first visible note and offset.
+        val narrowing = columns < previousColumns
+        val visible = grid.layoutInfo.visibleItemsInfo
+        val anchor = if (narrowing) visible.firstOrNull { it.key == selectedNote } else null
+        val first = visible.firstOrNull { it.key is String }
+        val chosen = anchor ?: first
+        val index = chosen?.let { item -> notes.indexOfFirst { it.id == item.key } } ?: -1
+        val offset = if (anchor != null) 0 else grid.firstVisibleItemScrollOffset
+        SideEffect {
+            previousColumns = columns
+            if (index >= 0 && (anchor != null || first?.index == grid.firstVisibleItemIndex))
+                grid.requestScrollToItem(index + if (header == null) 0 else 1, offset)
+        }
+    }
     fun savePosition() {
         memory.index = grid.firstVisibleItemIndex
         memory.offset = grid.firstVisibleItemScrollOffset
@@ -485,7 +506,11 @@ internal fun NoteFeed(
                                     )
                             open(note)
                         },
-                    modifier = Modifier.height(height),
+                    modifier = Modifier.height(height).then(
+                        if (note.id == selectedNote) Modifier.semantics { selected = true }
+                        else Modifier
+                    ),
+                    border = if (note.id == selectedNote) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                     shape =
                         androidx.compose.foundation.shape.RoundedCornerShape(
                             if (compact) 8.dp else 20.dp

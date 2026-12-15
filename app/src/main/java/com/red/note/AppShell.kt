@@ -1,6 +1,7 @@
 @file:OptIn(
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.animation.ExperimentalSharedTransitionApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 
 package com.red.note
@@ -8,6 +9,7 @@ package com.red.note
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
@@ -45,7 +47,14 @@ internal sealed interface Route {
     data class Albums(val album: JSONObject? = null) : Route
 }
 
-private data class Screen(val route: Route?, val depth: Int)
+private data class Screen(val route: Route?, val depth: Int, val index: Route? = null) {
+    val noteId get() = ((index as? Route.Content)?.page as? Page.Detail)?.note?.id
+    val paired get() = noteId != null || index is Route.Settings || index is Route.Messages
+    val immersive get() = (route as? Route.Content)?.page.let { it is Page.Gallery || it is Page.Video }
+}
+
+internal val LocalNoteViewport = compositionLocalOf<Dp?> { null }
+internal val LocalSelectedNote = compositionLocalOf<String?> { null }
 
 private data class GalleryRedirect(
     val base: Screen,
@@ -133,7 +142,20 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                     ?.let(activity::finishProfile)
             } else if (tab == 3) tab = 0
         }
-        val currentScreen = Screen(stack.lastOrNull(), stack.size)
+        val panes = currentReadingPanes()
+        val detailPixels = with(LocalDensity.current) { panes?.detailWidth?.roundToPx() ?: 0 }
+        fun screenAt(depth: Int) = Screen(stack.getOrNull(depth - 1), depth, if (depth > 0) stack.firstOrNull() else null)
+        val currentScreen = screenAt(stack.size)
+        val alongside = currentScreen.paired && panes != null
+        val hideNavigation = alongside && WindowInsets.isImeVisible
+        fun selectTab(next: Int) {
+            if (alongside) stack.clear()
+            tab = next
+        }
+        fun openListRoute(route: Route) {
+            if (alongside) stack.clear()
+            push(route)
+        }
         val immersiveBars =
             ((currentScreen.route as? Route.Content)?.page).let {
                 it is Page.Gallery || it is Page.Video
@@ -152,6 +174,12 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
         }
         val pageState = remember(state.epoch) { SeekableTransitionState(currentScreen) }
         val pageTransition = rememberTransition(pageState, label = "page")
+        val splitProgress = pageTransition.animateFloat(
+            transitionSpec = {
+                if (targetState.paired) tween(240, easing = CubicBezierEasing(.215f, .61f, .355f, 1f))
+                else tween(190, easing = CubicBezierEasing(.55f, .055f, .675f, .19f))
+            }, label = "reading panes",
+        ) { if (it.paired) 1f else 0f }
         val galleryProgress =
             pageTransition.animateFloat(
                 transitionSpec = {
@@ -210,7 +238,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
         }
         BackHandler(stack.isEmpty() && tab == 3) { back() }
         PredictiveBackHandler(stack.isNotEmpty()) { progress ->
-            val previous = Screen(stack.getOrNull(stack.lastIndex - 1), stack.size - 1)
+            val previous = screenAt(stack.size - 1)
             val mediaRoute = { screen: Screen ->
                 ((screen.route as? Route.Content)?.page).let { it is Page.Detail || it is Page.Gallery }
             }
@@ -247,6 +275,16 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
             }
             state.openingDetail = null
         }
+        val openFromList: (Note) -> Unit = { item ->
+            if (panes == null) note(item)
+            else {
+                // The cover remains visible in the list. A full-window hero flight would
+                // duplicate it and use the card's coordinates before the grid reflows.
+                state.openingDetail = null
+                if (currentScreen.noteId != item.id || stack.size != 1)
+                    openListRoute(Route.Content(Page.Detail(item)))
+            }
+        }
         val profile: (Map<String, Any?>) -> Unit = { args ->
             val id = args["id"]?.toString().orEmpty()
             if (id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) push(Route.Content(Page.Profile(args)))
@@ -268,80 +306,10 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                     key(state.epoch) {
                         androidx.compose.animation.SharedTransitionLayout {
                             CompositionLocalProvider(LocalSharedTransition provides this) {
-                                pageTransition.AnimatedContent(
-                                    transitionSpec = {
-                                        val forward = targetState.depth > initialState.depth
-                                        val media =
-                                            (if (forward) targetState else initialState)
-                                                .route
-                                                .let { (it as? Route.Content)?.page }
-                                                .let {
-                                                    it is Page.Detail && it.flight != null ||
-                                                        it is Page.Gallery
-                                                }
-                                        val galleryPage =
-                                            ((if (forward) targetState else initialState).route
-                                                    as? Route.Content)
-                                                ?.page is Page.Gallery
-                                        val duration =
-                                            if (media)
-                                                if (forward) if (galleryPage) 330 else 220 else 200
-                                            else if (forward) 240 else 190
-                                        if (media) {
-                                            if (forward)
-                                                (androidx.compose.animation.fadeIn(
-                                                        tween(duration, easing = LinearEasing)
-                                                    ) togetherWith
-                                                        androidx.compose.animation.ExitTransition
-                                                            .None)
-                                                    .using(null)
-                                            else
-                                                (androidx.compose.animation.EnterTransition
-                                                        .None togetherWith
-                                                        androidx.compose.animation.fadeOut(
-                                                            tween(duration, easing = LinearEasing)
-                                                        ))
-                                                    .apply { targetContentZIndex = -1f }
-                                                    .using(null)
-                                        } else if (forward)
-                                            (androidx.compose.animation.slideInHorizontally(
-                                                    tween(
-                                                        duration,
-                                                        easing =
-                                                            CubicBezierEasing(
-                                                                .215f,
-                                                                .61f,
-                                                                .355f,
-                                                                1f,
-                                                            ),
-                                                    )
-                                                ) {
-                                                    it
-                                                } togetherWith
-                                                    androidx.compose.animation.ExitTransition.None)
-                                                .using(null)
-                                        else
-                                            (androidx.compose.animation.EnterTransition
-                                                    .None togetherWith
-                                                    androidx.compose.animation.slideOutHorizontally(
-                                                        tween(
-                                                            duration,
-                                                            easing =
-                                                                CubicBezierEasing(
-                                                                    .55f,
-                                                                    .055f,
-                                                                    .675f,
-                                                                    .19f,
-                                                                ),
-                                                        )
-                                                    ) {
-                                                        it
-                                                    })
-                                                .using(null)
-                                    }
-                                ) { screen ->
+                                @Composable
+                                fun PageBody(screen: Screen, visibility: androidx.compose.animation.AnimatedVisibilityScope) {
                                     CompositionLocalProvider(
-                                        LocalPageVisibility provides this,
+                                        LocalPageVisibility provides visibility,
                                         LocalTitleDuration provides
                                             (if (
                                                 pageTransition.targetState.depth <
@@ -431,7 +399,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                     0 ->
                                                                         DiscoveryPage(
                                                                             state,
-                                                                            note,
+                                                                            openFromList,
                                                                             profile,
                                                                             readingBars = homeBars,
                                                                         ) {
@@ -439,7 +407,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                                 state,
                                                                                 activity,
                                                                             ) {
-                                                                                tab = 3
+                                                                                selectTab(3)
                                                                             }
                                                                         }
                                                                     1 ->
@@ -447,16 +415,16 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                             state,
                                                                             activity,
                                                                         ) {
-                                                                            push(Route.Messages(it))
+                                                                            openListRoute(Route.Messages(it))
                                                                         }
                                                                     2 ->
                                                                         AccountPage(
                                                                             state,
                                                                             activity,
-                                                                            note,
+                                                                            openFromList,
                                                                             profile,
                                                                             {
-                                                                                push(
+                                                                                openListRoute(
                                                                                     Route.Settings()
                                                                                 )
                                                                             },
@@ -468,7 +436,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                     else ->
                                                                         SearchPage(
                                                                             state,
-                                                                            note,
+                                                                            openFromList,
                                                                             profile,
                                                                             onBack = {
                                                                                 if (
@@ -483,7 +451,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                             }
                                                         }
                                                         if (
-                                                            tab != 3 &&
+                                                            tab != 3 && !hideNavigation &&
                                                                 !state.preferences.bool(
                                                                     "floating",
                                                                     true,
@@ -495,11 +463,11 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                 measureBottomBar.readingSlide(homeBars, top = false),
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
-                                                                else tab = it
+                                                                else selectTab(it)
                                                             }
                                                     }
                                                     if (
-                                                        tab != 3 &&
+                                                        tab != 3 && !hideNavigation &&
                                                             state.preferences.bool("floating", true)
                                                     )
                                                         Box(
@@ -511,7 +479,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                 measureBottomBar.readingSlide(homeBars, top = false),
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
-                                                                else tab = it
+                                                                else selectTab(it)
                                                             }
                                                         }
                                                 } else
@@ -676,6 +644,113 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                 }
                                                         }
                                                     }
+                                            }
+                                        }
+                                    }
+                                }
+                                BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+                                    val windowWidth = maxWidth
+                                    val listWidth = if (panes == null) windowWidth
+                                        else windowWidth - (windowWidth - panes.listWidth) * splitProgress.value
+                                    // Keep a single feed and navigation bar mounted throughout a detail change.
+                                    pageTransition.AnimatedVisibility(
+                                        visible = { it.route == null || panes != null && it.paired },
+                                        enter = androidx.compose.animation.EnterTransition.None,
+                                        exit = androidx.compose.animation.fadeOut(snap(delayMillis = 240)),
+                                    ) {
+                                        val visibility = this
+                                        Box(Modifier.width(listWidth).fillMaxHeight().clipToBounds()) {
+                                            CompositionLocalProvider(
+                                                LocalNoteViewport provides listWidth,
+                                                LocalSelectedNote provides currentScreen.noteId.takeIf { alongside },
+                                            ) {
+                                                PageBody(Screen(null, 0), visibility)
+                                            }
+                                        }
+                                    }
+                                    pageTransition.AnimatedContent(
+                                        transitionSpec = {
+                                            val forward = targetState.depth > initialState.depth
+                                            val media =
+                                                (if (forward) targetState else initialState)
+                                                    .route
+                                                    .let { (it as? Route.Content)?.page }
+                                                    .let {
+                                                        it is Page.Detail && it.flight != null ||
+                                                            it is Page.Gallery
+                                                    }
+                                            val galleryPage =
+                                                ((if (forward) targetState else initialState).route
+                                                        as? Route.Content)
+                                                    ?.page is Page.Gallery
+                                            val duration =
+                                                if (media)
+                                                    if (forward) if (galleryPage) 330 else 220 else 200
+                                                else if (forward) 240 else 190
+                                            if (media) {
+                                                if (forward)
+                                                    (androidx.compose.animation.fadeIn(
+                                                            tween(duration, easing = LinearEasing)
+                                                        ) togetherWith
+                                                            androidx.compose.animation.ExitTransition
+                                                                .None)
+                                                        .using(null)
+                                                else
+                                                    (androidx.compose.animation.EnterTransition
+                                                            .None togetherWith
+                                                            androidx.compose.animation.fadeOut(
+                                                                tween(duration, easing = LinearEasing)
+                                                            ))
+                                                        .apply { targetContentZIndex = -1f }
+                                                        .using(null)
+                                            } else if (forward)
+                                                (androidx.compose.animation.slideInHorizontally(
+                                                        tween(
+                                                            duration,
+                                                            easing =
+                                                                CubicBezierEasing(
+                                                                    .215f,
+                                                                    .61f,
+                                                                    .355f,
+                                                                    1f,
+                                                                ),
+                                                        )
+                                                    ) {
+                                                        if (targetState.paired && panes != null && !targetState.immersive) detailPixels else it
+                                                    } togetherWith
+                                                        androidx.compose.animation.ExitTransition.None)
+                                                    .using(null)
+                                            else
+                                                (androidx.compose.animation.EnterTransition
+                                                        .None togetherWith
+                                                        androidx.compose.animation.slideOutHorizontally(
+                                                            tween(
+                                                                duration,
+                                                                easing =
+                                                                    CubicBezierEasing(
+                                                                        .55f,
+                                                                        .055f,
+                                                                        .675f,
+                                                                        .19f,
+                                                                    ),
+                                                            )
+                                                        ) {
+                                                            if (initialState.paired && panes != null && !initialState.immersive) detailPixels else it
+                                                        })
+                                                    .using(null)
+                                        }
+                                    ) { screen ->
+                                        if (screen.route == null) Spacer(Modifier.fillMaxSize())
+                                        else {
+                                            val visibility = this
+                                            val width = if (screen.paired && !screen.immersive && panes != null)
+                                                panes.detailWidth else windowWidth
+                                            Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
+                                                Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
+                                                    CompositionLocalProvider(LocalNoteViewport provides width) {
+                                                        PageBody(screen, visibility)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
