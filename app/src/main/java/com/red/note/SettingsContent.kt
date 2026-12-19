@@ -198,9 +198,9 @@ internal fun SettingsContent(
                 Spacer(Modifier.height(32.dp))
                 Section("关于与支持", true) {
                     SettingRow("检查更新", "system_update_outlined", action = appInfo.check)
-                    SettingRow("关于应用", "info_outline_rounded") { dialog = "about" }
                     SettingRow("开放源代码许可", "description_outlined", action = appInfo.licenses)
                     SettingRow("隐私政策", "privacy_tip_outlined", action = appInfo.privacy)
+                    SettingRow("关于应用", "info_outline_rounded") { dialog = "about" }
                 }
             }
             "个性化" -> PersonalizationContent(state)
