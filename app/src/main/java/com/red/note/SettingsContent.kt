@@ -115,7 +115,7 @@ internal fun SettingsContent(
 ) {
     val p = state.preferences
     var dialog by remember { mutableStateOf("") }
-    val appInfo = dev.chengeeker.appinfo.rememberAppInfo()
+    val appInfo = dev.chengeeker.appinfo.rememberAppInfo(tapAction {})
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cacheSize by remember { mutableLongStateOf(0) }
