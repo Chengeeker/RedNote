@@ -152,7 +152,7 @@ internal fun GalleryPage(state: RedState, page: Page.Gallery, back: () -> Unit) 
         LocalGlassBackdrop provides backdrop,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-            val width = maxWidth
+            val stripSize = LocalDensity.current.galleryFilmstripSize(androidx.compose.ui.unit.IntSize(constraints.maxWidth, constraints.maxHeight))
             HorizontalPager(
                 pager,
                 Modifier.fillMaxSize().recordGlassBackdrop(backdrop).onGloballyPositioned {
@@ -311,61 +311,64 @@ internal fun GalleryPage(state: RedState, page: Page.Gallery, back: () -> Unit) 
                     }
                 }
                 if (page.urls.size > 1)
-                    HorizontalPager(
-                        thumbnails,
+                    GalleryFilmstrip(
                         Modifier.align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(bottom = 32.dp).fillMaxWidth()
-                            .height(64.dp)
                             .graphicsLayer { alpha = thumbnailOpacity },
-                        flingBehavior = rememberGalleryThumbnailFling(thumbnails),
-                        overscrollEffect = null,
-                        pageSize = PageSize.Fixed(width * .16f),
-                        contentPadding = PaddingValues(horizontal = width * .42f),
-                        beyondViewportPageCount = 3,
-                    ) { index ->
-                        Box(
-                            Modifier.fillMaxSize()
-                                .padding(horizontal = 3.dp, vertical = 2.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(
-                                    2.dp,
-                                    if (index == pager.currentPage) Color.White
-                                    else Color.Transparent,
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .thumbnailClick {
-                                    if (state.preferences.bool("haptics", true))
-                                        activity.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                                    scope.launch {
-                                        reelDriving.value = false
-                                        thumbnails.stopScroll()
-                                        pager.stopScroll()
-                                        thumbnails.scrollToPage(index)
-                                        pager.scrollToPage(index)
+                        stripSize,
+                    ) { cell, _, padding, stripScale ->
+                        HorizontalPager(
+                            thumbnails, Modifier.fillMaxSize(),
+                            flingBehavior = rememberGalleryThumbnailFling(thumbnails),
+                            overscrollEffect = null,
+                            pageSize = PageSize.Fixed(cell),
+                            contentPadding = padding,
+                            beyondViewportPageCount = 3,
+                        ) { index ->
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .padding(horizontal = 3.dp * stripScale, vertical = 2.dp * stripScale)
+                                    .clip(RoundedCornerShape(8.dp * stripScale))
+                                    .border(
+                                        2.dp * stripScale,
+                                        if (index == pager.currentPage) Color.White
+                                        else Color.Transparent,
+                                        RoundedCornerShape(8.dp * stripScale),
+                                    )
+                                    .thumbnailClick {
+                                        if (state.preferences.bool("haptics", true))
+                                            activity.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                        scope.launch {
+                                            reelDriving.value = false
+                                            thumbnails.stopScroll()
+                                            pager.stopScroll()
+                                            thumbnails.scrollToPage(index)
+                                            pager.scrollToPage(index)
+                                        }
                                     }
-                                }
-                                .semantics {
-                                    contentDescription = "第 ${index+1} 张图片"
-                                    selected = index == pager.currentPage
-                                }
-                        ) {
-                            Picture(
-                                page.previews.getOrElse(index) { page.urls[index] },
-                                null,
-                                Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(6.dp)),
-                            )
-                            if (index != pager.currentPage)
-                                Box(
-                                    Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(6.dp))
-                                        .background(Color.White.copy(alpha = .5f))
+                                    .semantics {
+                                        contentDescription = "第 ${index+1} 张图片"
+                                        selected = index == pager.currentPage
+                                    }
+                            ) {
+                                Picture(
+                                    page.previews.getOrElse(index) { page.urls[index] },
+                                    null,
+                                    Modifier.fillMaxSize().padding(2.dp * stripScale).clip(RoundedCornerShape(6.dp * stripScale)),
                                 )
-                            if (state.hdrImages[page.urls[index]] == true)
-                                InlineHdrBadge(
-                                    Modifier.align(Alignment.BottomEnd).padding(2.dp),
-                                    description = "第 ${index + 1} 张 HDR 图片",
-                                    compact = true,
-                                )
+                                if (index != pager.currentPage)
+                                    Box(
+                                        Modifier.matchParentSize().padding(2.dp * stripScale).clip(RoundedCornerShape(6.dp * stripScale))
+                                            .background(Color.White.copy(alpha = .5f))
+                                    )
+                                if (state.hdrImages[page.urls[index]] == true)
+                                    InlineHdrBadge(
+                                        Modifier.align(Alignment.BottomEnd).padding(2.dp * stripScale),
+                                        description = "第 ${index + 1} 张 HDR 图片",
+                                        compact = true,
+                                    )
+                            }
                         }
                     }
                 val badge =
@@ -378,7 +381,7 @@ internal fun GalleryPage(state: RedState, page: Page.Gallery, back: () -> Unit) 
                             .navigationBarsPadding()
                             .padding(
                                 end = 16.dp,
-                                bottom = if (page.urls.size > 1) 110.dp else 24.dp,
+                                bottom = if (page.urls.size > 1) 46.dp + stripSize.height else 24.dp,
                             ),
                     )
             }
