@@ -32,6 +32,8 @@ jobs:
           --tests '*PreferencesTest.savingFeedPosition*' --tests '*ImageInteractionTest'
           --tests '*Session*Test' --tests '*WebAccessFailureTest' --tests '*RequestRecoveryTest'
           --tests '*PullRefreshTest' --tests '*CommentInputTest' --tests '*MigrationContractTest'
+          --tests '*UiParityTest.commentAvatarOpensThatAuthorProfile'
+          --tests '*UiParityTest.onlyTheNoteAuthorCommentShowsTheRedBadge'
       - name: Summarize Android regression tests
         if: always()
         run: |

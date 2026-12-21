@@ -2,12 +2,19 @@ package com.red.note
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -42,6 +49,7 @@ internal fun CommentRow(
     child: Boolean = false,
     reply: (String, String) -> Unit,
     gallery: (Page.Gallery) -> Unit,
+    profile: (Map<String, Any?>) -> Unit = {},
     deleted: (String) -> Unit = {},
 ) {
     val id = initial.optString("id")
@@ -50,6 +58,7 @@ internal fun CommentRow(
     if (key in state.deletedComments) return
     val user = comment.optJSONObject("user_info") ?: JSONObject()
     val name = user.optString("nickname").ifEmpty { "用户" }
+    val userId = user.optString("user_id").ifEmpty { user.optString("userid") }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -89,14 +98,39 @@ internal fun CommentRow(
             bottom = if (child) 0.dp else 10.dp,
         )
     ) {
-        Avatar(user, if (child) 30.dp else 40.dp)
+        val avatarSize = if (child) 30.dp else 40.dp
+        Box(
+            Modifier.size(avatarSize)
+                .clip(CircleShape)
+                .semantics { contentDescription = "$name 的头像" }
+                .clickable(enabled = userId.isNotEmpty(), onClickLabel = "查看主页") {
+                    profile(
+                        mapOf(
+                            "id" to userId,
+                            "token" to user.optString("xsec_token"),
+                            "source" to "pc_note",
+                        )
+                    )
+                }
+        ) {
+            Avatar(user, avatarSize)
+        }
         Spacer(Modifier.width(if (child) 8.dp else 12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (userId.isNotEmpty() && userId == note.userId) {
+                    Spacer(Modifier.width(6.dp))
+                    CommentAuthorBadge()
+                }
+            }
             Spacer(Modifier.height(if (child) 3.dp else 6.dp))
             RichText(
                 comment.optString("content"),
@@ -237,12 +271,26 @@ internal fun CommentRow(
 }
 
 @Composable
+private fun CommentAuthorBadge() {
+    Text(
+        "作者",
+        Modifier.background(Color(0xFFFF2442), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        color = Color.White,
+        fontSize = 10.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
 internal fun RepliesPage(
     state: RedState,
     note: Note,
     rootId: String,
     back: () -> Unit,
     gallery: (Page.Gallery) -> Unit,
+    profile: (Map<String, Any?>) -> Unit,
     replies: (Note, String) -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
@@ -265,6 +313,7 @@ internal fun RepliesPage(
                                     editor = id to name
                                 },
                                 gallery = gallery,
+                                profile = profile,
                                 deleted = { state.adjustComments(note, -1) },
                             )
                             val children = row.rows("sub_comments").take(3)
@@ -279,6 +328,7 @@ internal fun RepliesPage(
                                         editor = id to name
                                     },
                                     gallery = gallery,
+                                    profile = profile,
                                 )
                             }
                             val count = row.optInt("sub_comment_count", children.size)

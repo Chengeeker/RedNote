@@ -498,6 +498,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                                             back()
                                                                     },
                                                                     gallery,
+                                                                    profile,
                                                                     { n, root ->
                                                                         push(Route.Replies(n, root))
                                                                     },

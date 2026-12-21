@@ -700,6 +700,7 @@ internal fun DetailPage(
                                         editor = true
                                     },
                                     gallery = gallery,
+                                    profile = profile,
                                     deleted = { id ->
                                         state.adjustComments(note, -1)
                                         comments = comments.filter { it.optString("id") != id }

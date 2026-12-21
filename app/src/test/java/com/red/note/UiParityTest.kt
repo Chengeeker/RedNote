@@ -86,6 +86,78 @@ class UiParityTest {
     }
 
     @Test
+    fun commentAvatarOpensThatAuthorProfile() {
+        val state = RedState(RuntimeEnvironment.getApplication())
+        val note =
+            Note(
+                "comment-note",
+                "note-token",
+                "pc_feed",
+                JSONObject("""{"user":{"user_id":"author-1","nickname":"笔记作者"}}"""),
+            )
+        val comment =
+            JSONObject(
+                """{"id":"root","content":"评论正文","user_info":{"user_id":"reader-2","nickname":"评论者","xsec_token":"user-token"}}"""
+            )
+        var opened: Map<String, Any?>? = null
+        compose.setContent {
+            AppTheme(state) {
+                CommentRow(
+                    state,
+                    note,
+                    comment,
+                    reply = { _, _ -> },
+                    gallery = {},
+                    profile = { opened = it },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("评论者 的头像").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            Assert.assertEquals("reader-2", opened?.get("id"))
+            Assert.assertEquals("user-token", opened?.get("token"))
+            Assert.assertEquals("pc_note", opened?.get("source"))
+        }
+    }
+
+    @Test
+    fun onlyTheNoteAuthorCommentShowsTheRedBadge() {
+        val state = RedState(RuntimeEnvironment.getApplication())
+        val note =
+            Note(
+                "badge-note",
+                "",
+                "pc_feed",
+                JSONObject("""{"user":{"user_id":"std_root","nickname":"帖主"}}"""),
+            )
+        val comments =
+            listOf(
+                JSONObject(
+                    """{"id":"root","content":"楼主的评论","user_info":{"user_id":"std_root","nickname":"帖主"}}"""
+                ),
+                JSONObject(
+                    """{"id":"other","content":"路人的评论","user_info":{"user_id":"someone_else","nickname":"路人"}}"""
+                ),
+            )
+        compose.setContent {
+            AppTheme(state) {
+                Column {
+                    comments.forEach { comment ->
+                        CommentRow(
+                            state,
+                            note,
+                            comment,
+                            reply = { _, _ -> },
+                            gallery = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onAllNodesWithText("作者").assertCountEquals(1)
+    }
+
+    @Test
     fun unloadedImageRetainsDecodedFlightPreview() {
         val bitmap =
             android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
