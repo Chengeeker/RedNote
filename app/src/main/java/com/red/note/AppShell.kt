@@ -21,8 +21,10 @@ import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -292,6 +294,42 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
         }
         val gallery: (Page.Gallery) -> Unit = { push(Route.Content(it)) }
     val flightProgress = activeRedirect?.reversal?.progress?.asState()
+        val activeFlightProgress = flightProgress ?: galleryMotion?.progress
+        val hostedBackdrop = galleryMotion?.flight?.sourceBackdrop?.takeIf {
+            galleryMotion.hasFlight && it.coordinates?.isAttached == true
+        }
+        val detailHostedTransition = galleryMotion?.page is Page.Detail && hostedBackdrop != null
+        val galleryHostedTransition = galleryMotion?.page is Page.Gallery && hostedBackdrop != null
+        SideEffect {
+            val motion = galleryMotion
+            val progress = activeFlightProgress
+            if (motion != null && progress != null && hostedBackdrop != null) {
+                val t = (progress.value - motion.sourceDepth).coerceIn(0f, 1f)
+                if (motion.page is Page.Gallery) {
+                    hostedBackdrop.galleryScrim = t
+                    hostedBackdrop.galleryFlight = {
+                        drawRect(Color.Black.copy(alpha = t))
+                        drawGalleryFlightImage(motion, progress, hostedBackdrop.origin)
+                    }
+                    backdrop.galleryScrim = 0f
+                } else {
+                    hostedBackdrop.galleryScrim = t
+                    backdrop.galleryScrim = t
+                    hostedBackdrop.galleryFlight = if (t < 0.35f) {
+                        { drawGalleryFlightImage(motion, progress, hostedBackdrop.origin) }
+                    } else null
+                }
+            } else {
+                backdrop.galleryScrim = 0f
+            }
+        }
+        DisposableEffect(hostedBackdrop, backdrop) {
+            onDispose {
+                hostedBackdrop?.galleryFlight = null
+                hostedBackdrop?.galleryScrim = 0f
+                backdrop.galleryScrim = 0f
+            }
+        }
         CompositionLocalProvider(
             LocalHapticsEnabled provides state.preferences.bool("haptics", true),
             LocalGlassBackdrop provides backdrop.takeIf { captureBottom },
@@ -326,8 +364,11 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .background(
-                                                    if (immersive) Color.Black
-                                                    else LocalScaffoldColor.current
+                                                    if (immersive) {
+                                                        if (galleryHostedTransition && (route as? Route.Content)?.page === galleryMotion?.page)
+                                                            Color.Transparent
+                                                        else Color.Black
+                                                    } else LocalScaffoldColor.current
                                                 )
                                                 .then(
                                                     if (immersive || route == null && tab == 0)
@@ -460,7 +501,8 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                             BottomBar(
                                                                 state,
                                                                 tab,
-                                                                measureBottomBar.readingSlide(homeBars, top = false),
+                                                                measureBottomBar.readingSlide(homeBars, top = false)
+                                                                    .graphicsLayer { alpha = galleryChromeAlpha(backdrop.galleryScrim, end = 0.35f) },
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
                                                                 else selectTab(it)
@@ -476,7 +518,8 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                             BottomBar(
                                                                 state,
                                                                 tab,
-                                                                measureBottomBar.readingSlide(homeBars, top = false),
+                                                                measureBottomBar.readingSlide(homeBars, top = false)
+                                                                    .graphicsLayer { alpha = galleryChromeAlpha(backdrop.galleryScrim, end = 0.35f) },
                                                             ) {
                                                                 if (tab == it) state.scrollToTop++
                                                                 else selectTab(it)
@@ -689,7 +732,14 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                     if (forward) if (galleryPage) 330 else 220 else 200
                                                 else if (forward) 240 else 190
                                             if (media) {
-                                                if (forward)
+                                                val hostedDetail = ((if (forward) targetState else initialState).route as? Route.Content)?.page.let {
+                                                    it is Page.Detail && it.flight?.sourceBackdrop?.coordinates?.isAttached == true
+                                                }
+                                                if (hostedDetail)
+                                                    (androidx.compose.animation.EnterTransition.None togetherWith
+                                                        androidx.compose.animation.ExitTransition.None)
+                                                        .using(null)
+                                                else if (forward)
                                                     (androidx.compose.animation.fadeIn(
                                                             tween(duration, easing = LinearEasing)
                                                         ) togetherWith
@@ -747,7 +797,11 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                             val width = if (screen.paired && !screen.immersive && panes != null)
                                                 panes.detailWidth else windowWidth
                                             Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
-                                                Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
+                                                val detailAlpha = if (detailHostedTransition && (screen.route as? Route.Content)?.page === galleryMotion?.page) {
+                                                    val t = ((activeFlightProgress?.value ?: 1f) - (galleryMotion?.sourceDepth ?: 0)).coerceIn(0f, 1f)
+                                                    ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                                } else 1f
+                                                Box(Modifier.width(width).fillMaxHeight().graphicsLayer { alpha = detailAlpha }.clipToBounds()) {
                                                     CompositionLocalProvider(LocalNoteViewport provides width) {
                                                         PageBody(screen, visibility)
                                                     }
@@ -760,10 +814,14 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                         }
                     }
                 galleryMotion?.let { motion ->
+                    val progress = activeFlightProgress ?: motion.progress
+                    val t = (progress.value - motion.sourceDepth).coerceIn(0f, 1f)
                     GalleryFlightOverlay(
                         motion,
                         Modifier.matchParentSize(),
-                        flightProgress ?: motion.progress,
+                        progress,
+                        excludeHostPane = if (galleryHostedTransition) hostedBackdrop?.coordinates?.boundsInRoot() else null,
+                        skipWhenHosted = detailHostedTransition && t < 0.35f,
                     )
                     val galleryPage = motion.page as? Page.Gallery
                     val base = activeRedirect?.base ?: targetScreen

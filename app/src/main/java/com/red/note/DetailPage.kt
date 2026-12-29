@@ -307,6 +307,7 @@ internal fun DetailPage(
                 val header: @Composable () -> Unit = {
                 Row(
                     Modifier.fillMaxWidth().height(52.dp).readingSlide(readingBars, top = true)
+                        .graphicsLayer { alpha = galleryChromeAlpha(backdrop.galleryScrim) }
                         .trackGalleryHeader(galleryHeader)
                         .then(glass ?: readingHeaderFrost(layer, { backdrop.origin }, headerColor)),
                     verticalAlignment = Alignment.CenterVertically,
@@ -385,7 +386,11 @@ internal fun DetailPage(
                                 backdrop.coordinates = it
                             }
                                 .drawWithContent {
-                                    layer.record { this@drawWithContent.drawContent() }
+                                    val flight = backdrop.galleryFlight
+                                    layer.record {
+                                        this@drawWithContent.drawContent()
+                                        flight?.invoke(this)
+                                    }
                                     drawLayer(layer)
                                     backdrop.revision++
                                 }
@@ -480,7 +485,7 @@ internal fun DetailPage(
                                                             livePhotos = note.images.filter { originalImageUrl(it).isNotEmpty() }
                                                                 .map { image -> livePhotoVideo(image)?.let(::videoStreams).orEmpty() },
                                                             flight =
-                                                                GalleryFlight(image, { anchor }, i),
+                                                                GalleryFlight(image, { anchor }, i, sourceBackdrop = backdrop),
                                                         )
                                                     )
                                                 },
@@ -747,6 +752,7 @@ internal fun DetailPage(
                         )
                     Row(
                         Modifier.align(Alignment.BottomCenter)
+                            .graphicsLayer { alpha = galleryChromeAlpha(backdrop.galleryScrim) }
                             .navigationBarsPadding()
                             .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

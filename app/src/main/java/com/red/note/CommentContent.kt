@@ -146,6 +146,7 @@ internal fun CommentRow(
                         comment.rows("pictures").filter { imageUrl(it).isNotEmpty() }
                     }
                 val header = LocalGalleryHeader.current
+                val hostBackdrop = LocalGlassBackdrop.current
                 val anchors = remember(initial) { mutableMapOf<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
                 pictures.forEachIndexed { index, pic ->
                     val original = originalImageUrl(pic)
@@ -174,7 +175,7 @@ internal fun CommentRow(
                                         name,
                                         previews = pictures.map(::imageUrl),
                                         heroScope = initial,
-                                        flight = GalleryFlight(image, frozen::get, index),
+                                        flight = GalleryFlight(image, frozen::get, index, sourceBackdrop = hostBackdrop),
                                     )
                                 )
                             }

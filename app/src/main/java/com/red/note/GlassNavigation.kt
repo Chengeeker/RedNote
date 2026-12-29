@@ -13,6 +13,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -35,6 +36,8 @@ import dev.chengeeker.glass.currentGlass
 
 internal class GlassBackdrop(val layer: GraphicsLayer, private val parent: GlassBackdrop? = null) {
     var coordinates: LayoutCoordinates? = null
+    internal var galleryFlight by mutableStateOf<(DrawScope.() -> Unit)?>(null)
+    internal var galleryScrim by mutableFloatStateOf(0f)
     var revision = 0L
         set(value) {
             field = value
@@ -50,7 +53,11 @@ internal fun Modifier.recordGlassBackdrop(backdrop: GlassBackdrop?): Modifier =
         backdrop.coordinates = it
     }
         .drawWithContent {
-            backdrop.layer.record { this@drawWithContent.drawContent() }
+            val flight = backdrop.galleryFlight
+            backdrop.layer.record {
+                this@drawWithContent.drawContent()
+                flight?.invoke(this)
+            }
             drawLayer(backdrop.layer)
             backdrop.revision++
         }

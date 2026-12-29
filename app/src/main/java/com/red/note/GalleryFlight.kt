@@ -14,13 +14,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -32,39 +35,32 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal fun galleryChromeAlpha(scrim: Float, end: Float = 0.6f): Float {
+    val t = (scrim / end).coerceIn(0f, 1f)
+    return 1f - t * t * (3f - 2f * t)
+}
+
 internal data class GalleryAnchor(
     val viewport: Rect,
     val crop: Boolean = false,
     val visible: Rect = viewport,
     val obscured: Float = 0f,
 ) {
-    val retainedHeight: Float get() = if (obscured > 0f) visible.top - viewport.top else 0f
+    val retainedHeight: Float get() = 0f
 
-    // Travel on the full image plane. Reveal the portion above the bar only on the fullscreen
-    // half of the flight. Reversing at any progress must produce exactly the same clip.
-    fun clipTo(destination: Rect, fraction: Float): Rect {
-        val clip = androidx.compose.ui.geometry.lerp(visible, destination, fraction)
-        if (obscured == 0f) return clip
-        val imageTop = clip.top - obscured * (1f - fraction)
-        val t = (fraction * 2f - 1f).coerceIn(0f, 1f)
-        val edge = visible.top + minOf(0f, destination.top - visible.top) * t * t * (3f - 2f * t)
-        val top = maxOf(imageTop, edge).coerceAtMost(clip.bottom)
-        return Rect(clip.left, top, clip.right, clip.bottom)
-    }
+    fun clipTo(destination: Rect, fraction: Float): Rect =
+        androidx.compose.ui.geometry.lerp(visible, destination, fraction)
 }
 
-internal fun galleryAnchor(bounds: Rect, visible: Rect, header: Rect?, crop: Boolean = false): GalleryAnchor? {
+internal fun galleryAnchor(bounds: Rect, visible: Rect, header: Rect? = null, crop: Boolean = false): GalleryAnchor? {
     if (bounds.isEmpty || visible.isEmpty) return null
-    // Only the page's top overlay can mask the upper edge. Ancestor clipping still applies.
-    if (header == null || header.isEmpty || header.top > visible.top || header.bottom <= visible.top ||
-        header.left >= visible.right || header.right <= visible.left
-    ) return GalleryAnchor(bounds, crop, visible)
-    if (header.bottom >= visible.bottom) return null
-    return GalleryAnchor(bounds, crop, Rect(visible.left, header.bottom, visible.right, visible.bottom),
-        header.bottom - visible.top)
+    return GalleryAnchor(bounds, crop, visible)
 }
 
-internal class GalleryHeader { var coordinates: LayoutCoordinates? = null }
+internal class GalleryHeader {
+    var coordinates: LayoutCoordinates? = null
+    var backdrop: GlassBackdrop? = null
+}
 internal val LocalGalleryHeader = staticCompositionLocalOf<GalleryHeader?> { null }
 internal val LocalGalleryProgress = staticCompositionLocalOf<State<Float>?> { null }
 
@@ -74,10 +70,7 @@ internal fun Modifier.trackGalleryHeader(header: GalleryHeader): Modifier =
 // Freeze in the same root coordinates as the route overlay before the page is disposed.
 internal fun LayoutCoordinates.imageAnchor(header: GalleryHeader?, crop: Boolean = false): GalleryAnchor? {
     if (!isAttached) return null
-    val bar = header?.coordinates?.takeIf {
-        it.isAttached && it.findRootCoordinates() === findRootCoordinates()
-    }?.boundsInRoot()
-    return galleryAnchor(galleryViewport(), boundsInRoot(), bar, crop)
+    return galleryAnchor(galleryViewport(), boundsInRoot(), null, crop)
 }
 
 internal data class GalleryPlane(val bitmap: ImageBitmap, val rect: Rect)
@@ -86,6 +79,7 @@ internal class GalleryFlight(
     val opening: ImageBitmap?,
     val anchor: (Int) -> GalleryAnchor?,
     initialIndex: Int,
+    val sourceBackdrop: GlassBackdrop? = null,
 ) {
     var index by mutableIntStateOf(initialIndex)
     var viewport by mutableStateOf<Rect?>(null)
@@ -117,8 +111,6 @@ internal data class GalleryMotion(
         if (closingPage != null) closingPage.second else if (returning) flight?.plane else null
     private val closingViewport = if (returning) flight?.viewport else null
     val index = if (returning) closingPage?.first ?: flight?.index ?: openingIndex else openingIndex
-    // An incoming LazyGrid can be laid out more than once while restoring its scroll.
-    // Freeze the destination instead of chasing those temporary positions each frame.
     private val frozenAnchor = flight?.anchor?.invoke(index)
     private var openingViewport: Rect? = null
     val anchor
@@ -196,11 +188,43 @@ internal fun Modifier.hideGallerySource(scope: Any, index: Int, detailPager: Boo
     return drawWithContent {
         if (!motion.hasFlight || motion.index != index || landed.value) {
             drawContent()
-        } else if (!detailPager || motion.page !is Page.Detail) {
+        } else if (detailPager && motion.page is Page.Detail) {
             // The detail pager is the destination when a grid cover opens, not the source.
-            val strip = motion.anchor?.retainedHeight ?: 0f
-            if (strip > 0f) clipRect(bottom = strip.coerceAtMost(size.height)) {
-                this@drawWithContent.drawContent()
+            drawContent()
+        }
+    }
+}
+
+internal fun DrawScope.drawGalleryFlightImage(
+    motion: GalleryMotion,
+    progressState: State<Float>,
+    drawOrigin: Offset,
+) {
+    val start = motion.anchor ?: return
+    val end = motion.viewport ?: return
+    val image = motion.image ?: return
+    if (motion.returning && progressState.value <= motion.sourceDepth) return
+    val imageSize = Size(image.width.toFloat(), image.height.toFloat())
+    val first = imagePlane(start.viewport, imageSize, start.crop)
+    val last =
+        if (motion.returning)
+            motion.closingRect?.translate(end.topLeft) ?: imagePlane(end, imageSize, false)
+        else imagePlane(end, imageSize, false)
+    val progress = heroProgress(progressState.value - motion.sourceDepth, motion.returning)
+    fun interpolate(a: Rect, b: Rect) =
+        Rect(
+            lerp(a.left, b.left, progress),
+            lerp(a.top, b.top, progress),
+            lerp(a.right, b.right, progress),
+            lerp(a.bottom, b.bottom, progress),
+        )
+    val clip = start.clipTo(end, progress).translate(-drawOrigin)
+    if (clip.isEmpty) return
+    val plane = interpolate(first, last).translate(-drawOrigin)
+    clipRect(clip.left, clip.top, clip.right, clip.bottom) {
+        translate(plane.left, plane.top) {
+            scale(plane.width / image.width, plane.height / image.height, Offset.Zero) {
+                drawImage(image)
             }
         }
     }
@@ -211,36 +235,23 @@ internal fun GalleryFlightOverlay(
     motion: GalleryMotion,
     modifier: Modifier,
     progressState: State<Float> = motion.progress,
+    excludeHostPane: Rect? = null,
+    skipWhenHosted: Boolean = false,
 ) {
+    if (skipWhenHosted) return
     var origin by remember { mutableStateOf(Offset.Zero) }
     Canvas(modifier.then(Modifier.onGloballyPositioned { origin = it.positionInRoot() })) {
-        val start = motion.anchor ?: return@Canvas
-        val end = motion.viewport ?: return@Canvas
-        val image = motion.image ?: return@Canvas
-        val imageSize = Size(image.width.toFloat(), image.height.toFloat())
-        val first = imagePlane(start.viewport, imageSize, start.crop)
-        val last =
-            if (motion.returning)
-                motion.closingRect?.translate(end.topLeft) ?: imagePlane(end, imageSize, false)
-            else imagePlane(end, imageSize, false)
-        val progress = heroProgress(progressState.value - motion.sourceDepth, motion.returning)
-        fun interpolate(a: Rect, b: Rect) =
-            Rect(
-                lerp(a.left, b.left, progress),
-                lerp(a.top, b.top, progress),
-                lerp(a.right, b.right, progress),
-                lerp(a.bottom, b.bottom, progress),
-            )
-        if (motion.returning && progressState.value <= motion.sourceDepth) return@Canvas
-        val clip = start.clipTo(end, progress).translate(-origin)
-        if (clip.isEmpty) return@Canvas
-        val plane = interpolate(first, last).translate(-origin)
-        clipRect(clip.left, clip.top, clip.right, clip.bottom) {
-            translate(plane.left, plane.top) {
-                scale(plane.width / image.width, plane.height / image.height, Offset.Zero) {
-                    drawImage(image)
-                }
+        if (excludeHostPane != null) {
+            val localPane = excludeHostPane.translate(-origin)
+            if (localPane.left <= 0.5f && localPane.top <= 0.5f &&
+                localPane.right >= size.width - 0.5f && localPane.bottom >= size.height - 0.5f
+            ) return@Canvas
+            val panePath = Path().apply { addRect(localPane) }
+            clipPath(panePath, ClipOp.Difference) {
+                drawGalleryFlightImage(motion, progressState, origin)
             }
+        } else {
+            drawGalleryFlightImage(motion, progressState, origin)
         }
     }
 }

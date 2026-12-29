@@ -29,6 +29,7 @@ internal fun FrostedDiscoveryLayout(
     val blur = rememberGraphicsLayer()
     val parentBackdrop = LocalGlassBackdrop.current
     val backdrop = remember(source, parentBackdrop) { GlassBackdrop(source, parentBackdrop) }
+    SideEffect { galleryHeader.backdrop = backdrop }
     val legacy = Build.VERSION.SDK_INT < 31
     val sceneColor = LocalScaffoldColor.current
     val tint = base.copy(alpha = .45f)
@@ -39,12 +40,14 @@ internal fun FrostedDiscoveryLayout(
         Box(
             Modifier.onGloballyPositioned { backdrop.origin = it.positionInRoot() }
                 .drawWithContent {
+                    val flight = backdrop.galleryFlight
                     source.record {
                         drawRect(sceneColor)
                         this@drawWithContent.drawContent()
+                        flight?.invoke(this)
                     }
                     drawLayer(source)
-                    if (legacy) backdrop.revision++
+                    if (legacy || flight != null) backdrop.revision++
                 }
         ) {
             CompositionLocalProvider(
@@ -56,7 +59,9 @@ internal fun FrostedDiscoveryLayout(
         }
 
         Box(
-            Modifier.fillMaxWidth().height(height).readingSlide(readingBars, top = true).trackGalleryHeader(galleryHeader).clipToBounds().then(glass ?: Modifier.drawWithCache {
+            Modifier.fillMaxWidth().height(height).readingSlide(readingBars, top = true)
+                .graphicsLayer { alpha = galleryChromeAlpha(backdrop.galleryScrim, end = 0.35f) }
+                .trackGalleryHeader(galleryHeader).clipToBounds().then(glass ?: Modifier.drawWithCache {
                 val sigma = 20.dp.toPx()
                 val clipHeight = size.height
                 if (!legacy) {

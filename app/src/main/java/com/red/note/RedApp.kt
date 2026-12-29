@@ -503,6 +503,7 @@ internal fun NoteFeed(
                                             }
                                         },
                                         0,
+                                        sourceBackdrop = origin.header?.backdrop,
                                     )
                             open(note)
                         },

@@ -151,7 +151,9 @@ internal fun GalleryPage(state: RedState, page: Page.Gallery, back: () -> Unit) 
         LocalContentColor provides Color.White,
         LocalGlassBackdrop provides backdrop,
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val hostedFlight = motion?.page === page && motion.hasFlight &&
+            motion.flight?.sourceBackdrop?.coordinates?.isAttached == true
+        BoxWithConstraints(Modifier.fillMaxSize().background(if (hostedFlight) Color.Transparent else Color.Black)) {
             val stripSize = LocalDensity.current.galleryFilmstripSize(androidx.compose.ui.unit.IntSize(constraints.maxWidth, constraints.maxHeight))
             HorizontalPager(
                 pager,

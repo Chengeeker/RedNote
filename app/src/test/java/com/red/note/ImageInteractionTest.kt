@@ -23,7 +23,7 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [35])
 class ImageInteractionTest {
     @Test
-    fun coverAndGalleryKeepTheirImagePlaneAndClipToTheVisibleHeaderEdge() {
+    fun coverAndGalleryKeepTheirImagePlaneAndUnclippedBounds() {
         val bounds = Rect(10f, -12f, 70f, 68f)
         val visible = Rect(10f, 0f, 70f, 68f)
         val screen = Rect(0f, 0f, 80f, 100f)
@@ -32,18 +32,19 @@ class ImageInteractionTest {
             val anchor = checkNotNull(galleryAnchor(bounds, visible, header, crop))
             assertEquals(bounds, anchor.viewport)
             assertEquals(crop, anchor.crop)
-            assertEquals(40f, anchor.retainedHeight, 0f)
-            assertEquals(Rect(10f, 28f, 70f, 68f), anchor.visible)
-            assertEquals(anchor.visible, anchor.clipTo(screen, 0f))
-            assertEquals(28f, anchor.clipTo(screen, .5f).top, 0f)
-            assertEquals(14f, anchor.clipTo(screen, .75f).top, 0f)
+            assertEquals(0f, anchor.retainedHeight, 0f)
+            assertEquals(visible, anchor.visible)
+            assertEquals(visible, anchor.clipTo(screen, 0f))
+            assertEquals(Rect(5f, 0f, 75f, 84f), anchor.clipTo(screen, .5f))
             assertEquals(screen, anchor.clipTo(screen, 1f))
         }
-        assertNull(galleryAnchor(bounds, visible, Rect(0f, 0f, 80f, 68f)))
         assertNull(galleryAnchor(bounds, Rect.Zero, null))
-        val offscreen = checkNotNull(galleryAnchor(bounds, visible, Rect(0f, -50f, 80f, 0f)))
-        assertEquals(0f, offscreen.retainedHeight, 0f)
-        assertEquals(visible, offscreen.visible)
+        assertNull(galleryAnchor(Rect.Zero, visible, header))
+        assertEquals(1f, galleryChromeAlpha(0f), 0f)
+        assertTrue(galleryChromeAlpha(0.3f) in 0.49f..0.51f)
+        assertEquals(0f, galleryChromeAlpha(0.6f), 0f)
+        assertEquals(1f, galleryChromeAlpha(0f, end = 0.35f), 0f)
+        assertEquals(0f, galleryChromeAlpha(0.35f, end = 0.35f), 0f)
     }
 
     @Test
