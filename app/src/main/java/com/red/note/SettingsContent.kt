@@ -32,7 +32,7 @@ import kotlinx.coroutines.*
 private fun Section(
     title: String = "",
     outside: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column {
@@ -46,22 +46,31 @@ private fun Section(
             )
             Spacer(Modifier.height(12.dp))
         }
-        Surface(
-            Modifier.fillMaxWidth().testTag("settings-card:$title"),
-            shape = RoundedCornerShape(24.dp),
-            color =
-                scheme.settingsCardColor(LocalScaffoldColor.current),
-        ) {
-            Column {
-                if (!outside && title.isNotEmpty())
-                    Text(
-                        title,
-                        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurfaceVariant,
-                    )
-                content()
+        if (outside) {
+            SegmentedSettingsSurface(
+                color = scheme.settingsCardColor(LocalScaffoldColor.current),
+                outerRadius = 24.dp,
+                modifier = Modifier.testTag("settings-card:$title"),
+                content = content,
+            )
+        } else {
+            Surface(
+                Modifier.fillMaxWidth().testTag("settings-card:$title"),
+                shape = RoundedCornerShape(24.dp),
+                color =
+                    scheme.settingsCardColor(LocalScaffoldColor.current),
+            ) {
+                Column {
+                    if (title.isNotEmpty())
+                        Text(
+                            title,
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    content()
+                }
             }
         }
     }
