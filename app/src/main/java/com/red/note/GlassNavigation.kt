@@ -37,7 +37,8 @@ import dev.chengeeker.glass.currentGlass
 internal class GlassBackdrop(val layer: GraphicsLayer, private val parent: GlassBackdrop? = null) {
     var coordinates: LayoutCoordinates? = null
     internal var galleryFlight by mutableStateOf<(DrawScope.() -> Unit)?>(null)
-    internal var galleryScrim by mutableFloatStateOf(0f)
+    internal var galleryScrimProvider by mutableStateOf<(() -> Float)?>(null)
+    internal val galleryScrim: Float get() = galleryScrimProvider?.invoke() ?: 0f
     var revision = 0L
         set(value) {
             field = value

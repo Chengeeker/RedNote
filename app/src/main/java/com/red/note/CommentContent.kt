@@ -124,7 +124,7 @@ internal fun CommentRow(
                     Modifier.weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (userId.isNotEmpty() && userId == note.userId) {
@@ -137,7 +137,8 @@ internal fun CommentRow(
                 comment.optString("content"),
                 style =
                     MaterialTheme.typography.bodyLarge.copy(
-                        lineHeight = if (child) 22.4.sp else 23.2.sp
+                        fontSize = if (child) 14.sp else 15.sp,
+                        lineHeight = if (child) 20.5.sp else 22.sp,
                     ),
             )
             if (!child || comment.has("pictures")) {
@@ -209,7 +210,7 @@ internal fun CommentRow(
                         .joinToString("  "),
                     Modifier.weight(1f),
                     maxLines = 1,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(
@@ -370,6 +371,137 @@ internal fun CommentExpansion(count: Int, expand: () -> Unit) {
     ) {
         Box(Modifier.width(24.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         Spacer(Modifier.width(8.dp))
-        Text("展开${count}条回复", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("展开${count}条回复", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SubCommentsSheet(
+    state: RedState,
+    note: Note,
+    root: JSONObject,
+    dismiss: () -> Unit,
+    gallery: (Page.Gallery) -> Unit,
+    profile: (Map<String, Any?>) -> Unit,
+    onCommentAdded: () -> Unit,
+) {
+    val rootId = root.optString("id")
+    val rootAuthor = root.optJSONObject("user_info")?.optString("nickname").orEmpty().ifEmpty { "这条评论" }
+    val count = root.optInt("sub_comment_count")
+    var refresh by remember(rootId) { mutableIntStateOf(0) }
+    var editorRevision by remember { mutableIntStateOf(0) }
+    var editorTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colors.surface,
+    ) {
+        Column(Modifier.fillMaxHeight(.82f)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (count > 0) "$count 条回复" else "回复",
+                    Modifier.weight(1f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                GlyphButton("close", "关闭", action = dismiss)
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+            Box(Modifier.weight(1f)) {
+                key(refresh) {
+                    JsonList(state, "subComments", note.args + ("rootId" to rootId), "comments") { row ->
+                        if ("${note.id}:${row.optString("id")}" !in state.deletedComments) {
+                            Column {
+                                CommentRow(
+                                    state,
+                                    note,
+                                    row,
+                                    child = false,
+                                    reply = { id, name ->
+                                        editorRevision++
+                                        editorTarget = id to name
+                                    },
+                                    gallery = gallery,
+                                    profile = profile,
+                                    deleted = { state.adjustComments(note, -1) },
+                                )
+                                HorizontalDivider(
+                                    Modifier.padding(start = 68.dp, end = 16.dp),
+                                    color = colors.outlineVariant.copy(alpha = 0.35f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+            Row(
+                Modifier.fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    Modifier.weight(1f)
+                        .height(42.dp)
+                        .clickable {
+                            editorRevision++
+                            editorTarget = rootId to rootAuthor
+                        },
+                    shape = RoundedCornerShape(21.dp),
+                    color = colors.surfaceContainerHigh,
+                ) {
+                    Row(
+                        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "回复 $rootAuthor...",
+                            Modifier.weight(1f),
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Glyph("edit_outlined", null, 18.dp, colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    editorTarget?.let { (id, name) ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { editorTarget = null },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            key(editorRevision) {
+                CommentEditor(
+                    state,
+                    note,
+                    id,
+                    name,
+                    { editorTarget = null },
+                    {
+                        state.adjustComments(note, 1)
+                        state.jsonLists.remove(
+                            "subComments:${JSONObject(note.args + ("rootId" to rootId))}"
+                        )
+                        refresh++
+                        onCommentAdded()
+                    },
+                )
+            }
+        }
     }
 }

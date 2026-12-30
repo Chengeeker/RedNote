@@ -62,6 +62,13 @@ internal fun insertCommentInput(value: TextFieldValue, input: String): TextField
     )
 }
 
+private tailrec fun android.content.Context.findMainActivity(): MainActivity =
+    when (this) {
+        is MainActivity -> this
+        is android.content.ContextWrapper -> baseContext.findMainActivity()
+        else -> error("CommentEditor requires a MainActivity host")
+    }
+
 @Composable
 internal fun CommentEditor(
     state: RedState,
@@ -81,7 +88,7 @@ internal fun CommentEditor(
     var inputHint by remember { mutableStateOf("") }
     var emojiPanel by rememberSaveable { mutableStateOf(false) }
     var voicePending by rememberSaveable { mutableStateOf(false) }
-    val activity = LocalContext.current as MainActivity
+    val activity = LocalContext.current.findMainActivity()
     val scope = rememberCoroutineScope()
     val canDismiss by rememberUpdatedState(!busy && !voicePending && !hiding)
     val latestClose by rememberUpdatedState(close)

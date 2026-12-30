@@ -302,44 +302,45 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
             ?.let { it as? Page.Gallery }?.flight?.sourceBackdrop
         val detailHostedTransition = galleryMotion?.page is Page.Detail && hostedBackdrop != null
         val galleryHostedTransition = galleryMotion?.page is Page.Gallery && hostedBackdrop != null
-        SideEffect {
+        DisposableEffect(galleryMotion, activeFlightProgress, hostedBackdrop, settledGalleryBackdrop, backdrop) {
             val motion = galleryMotion
             val progress = activeFlightProgress
             if (motion != null && progress != null && hostedBackdrop != null) {
-                val t = (progress.value - motion.sourceDepth).coerceIn(0f, 1f)
                 if (motion.page is Page.Gallery) {
-                    hostedBackdrop.galleryScrim = t
+                    val provider = { (progress.value - motion.sourceDepth).coerceIn(0f, 1f) }
+                    hostedBackdrop.galleryScrimProvider = provider
                     hostedBackdrop.galleryFlight = {
-                        drawRect(Color.Black.copy(alpha = t))
+                        drawRect(Color.Black.copy(alpha = provider()))
                         drawGalleryFlightImage(motion, progress, hostedBackdrop.origin)
                     }
-                    if (hostedBackdrop !== backdrop) backdrop.galleryScrim = 0f
+                    if (hostedBackdrop !== backdrop) backdrop.galleryScrimProvider = null
                 } else {
-                    hostedBackdrop.galleryScrim = t
-                    backdrop.galleryScrim = t
-                    hostedBackdrop.galleryFlight = if (t < 0.35f) {
-                        { drawGalleryFlightImage(motion, progress, hostedBackdrop.origin) }
-                    } else null
+                    val provider = { (progress.value - motion.sourceDepth).coerceIn(0f, 1f) }
+                    hostedBackdrop.galleryScrimProvider = provider
+                    backdrop.galleryScrimProvider = provider
+                    hostedBackdrop.galleryFlight = {
+                        if (provider() < 0.35f) {
+                            drawGalleryFlightImage(motion, progress, hostedBackdrop.origin)
+                        }
+                    }
                 }
             } else if (settledGalleryBackdrop != null) {
-                settledGalleryBackdrop.galleryScrim = 1f
+                settledGalleryBackdrop.galleryScrimProvider = { 1f }
                 settledGalleryBackdrop.galleryFlight = null
-                if (settledGalleryBackdrop !== backdrop) backdrop.galleryScrim = 0f
+                if (settledGalleryBackdrop !== backdrop) backdrop.galleryScrimProvider = null
             } else {
-                backdrop.galleryScrim = 0f
+                backdrop.galleryScrimProvider = null
             }
-        }
-        DisposableEffect(hostedBackdrop, settledGalleryBackdrop, backdrop) {
             onDispose {
                 hostedBackdrop?.galleryFlight = null
                 if (hostedBackdrop != null && hostedBackdrop !== settledGalleryBackdrop) {
-                    hostedBackdrop.galleryScrim = 0f
+                    hostedBackdrop.galleryScrimProvider = null
                 }
                 if (settledGalleryBackdrop != null) {
                     settledGalleryBackdrop.galleryFlight = null
-                    settledGalleryBackdrop.galleryScrim = 0f
+                    settledGalleryBackdrop.galleryScrimProvider = null
                 }
-                backdrop.galleryScrim = 0f
+                backdrop.galleryScrimProvider = null
             }
         }
         CompositionLocalProvider(
@@ -809,11 +810,13 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                             val width = if (screen.paired && !screen.immersive && panes != null)
                                                 panes.detailWidth else windowWidth
                                             Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
-                                                val detailAlpha = if (detailHostedTransition && (screen.route as? Route.Content)?.page === galleryMotion?.page) {
-                                                    val t = ((activeFlightProgress?.value ?: 1f) - (galleryMotion?.sourceDepth ?: 0)).coerceIn(0f, 1f)
-                                                    ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                                                } else 1f
-                                                Box(Modifier.width(width).fillMaxHeight().graphicsLayer { alpha = detailAlpha }.clipToBounds()) {
+                                                val fadeDetail = detailHostedTransition && (screen.route as? Route.Content)?.page === galleryMotion?.page
+                                                Box(Modifier.width(width).fillMaxHeight().graphicsLayer {
+                                                    alpha = if (fadeDetail) {
+                                                        val t = ((activeFlightProgress?.value ?: 1f) - (galleryMotion?.sourceDepth ?: 0)).coerceIn(0f, 1f)
+                                                        ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                                    } else 1f
+                                                }.clipToBounds()) {
                                                     CompositionLocalProvider(LocalNoteViewport provides width) {
                                                         PageBody(screen, visibility)
                                                     }
@@ -827,13 +830,12 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                     }
                 galleryMotion?.let { motion ->
                     val progress = activeFlightProgress ?: motion.progress
-                    val t = (progress.value - motion.sourceDepth).coerceIn(0f, 1f)
                     GalleryFlightOverlay(
                         motion,
                         Modifier.matchParentSize(),
                         progress,
                         excludeHostPane = if (galleryHostedTransition) hostedBackdrop?.coordinates?.boundsInRoot() else null,
-                        skipWhenHosted = detailHostedTransition && t < 0.35f,
+                        minDetailProgress = if (detailHostedTransition) 0.35f else 0f,
                     )
                     val galleryPage = motion.page as? Page.Gallery
                     val base = activeRedirect?.base ?: targetScreen

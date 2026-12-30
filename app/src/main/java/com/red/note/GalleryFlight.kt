@@ -236,11 +236,13 @@ internal fun GalleryFlightOverlay(
     modifier: Modifier,
     progressState: State<Float> = motion.progress,
     excludeHostPane: Rect? = null,
-    skipWhenHosted: Boolean = false,
+    minDetailProgress: Float = 0f,
 ) {
-    if (skipWhenHosted) return
     var origin by remember { mutableStateOf(Offset.Zero) }
     Canvas(modifier.then(Modifier.onGloballyPositioned { origin = it.positionInRoot() })) {
+        if (minDetailProgress > 0f && (progressState.value - motion.sourceDepth).coerceIn(0f, 1f) < minDetailProgress) {
+            return@Canvas
+        }
         if (excludeHostPane != null) {
             val localPane = excludeHostPane.translate(-origin)
             if (localPane.left <= 0.5f && localPane.top <= 0.5f &&

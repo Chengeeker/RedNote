@@ -85,6 +85,7 @@ internal fun DetailPage(
     var editorRevision by remember { mutableIntStateOf(0) }
     var target by rememberSaveable { mutableStateOf("") }
     var replyAuthor by rememberSaveable { mutableStateOf("") }
+    var activeSubCommentRoot by remember { mutableStateOf<JSONObject?>(null) }
     var followed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as MainActivity
@@ -328,7 +329,7 @@ internal fun DetailPage(
                     ) {
                         Avatar(note.user, 36.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(note.author.ifEmpty { "作者" }, fontSize = 16.sp, maxLines = 1)
+                        Text(note.author.ifEmpty { "作者" }, fontSize = 15.sp, maxLines = 1)
                     }
                     if (note.userId.isNotEmpty() && note.userId != state.userId)
                         OutlinedButton(
@@ -564,11 +565,11 @@ internal fun DetailPage(
                                         Modifier.sharedTitle(initial),
                                         style =
                                             LocalTextStyle.current.copy(
-                                                fontSize = 18.sp,
+                                                fontSize = 17.sp,
                                                 fontWeight =
                                                     androidx.compose.ui.text.font.FontWeight
                                                         .SemiBold,
-                                                lineHeight = 27.sp,
+                                                lineHeight = 25.5.sp,
                                             ),
                                     )
                                 if (note.raw.optString("desc").isNotEmpty()) {
@@ -577,8 +578,8 @@ internal fun DetailPage(
                                         note.raw.optString("desc"),
                                         style =
                                             LocalTextStyle.current.copy(
-                                                fontSize = 16.sp,
-                                                lineHeight = 25.6.sp,
+                                                fontSize = 15.sp,
+                                                lineHeight = 24.sp,
                                             ),
                                     )
                                 }
@@ -587,7 +588,7 @@ internal fun DetailPage(
                                     Text(
                                         meta,
                                         Modifier.padding(top = 24.dp, bottom = 4.dp),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                             }
@@ -600,7 +601,7 @@ internal fun DetailPage(
                                     Text(
                                         "共 ${maxOf(interaction.optInt("comment_count"), comments.size)} 条评论",
                                         Modifier.weight(1f, fill = false),
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                     )
                                     Box(
@@ -677,7 +678,7 @@ internal fun DetailPage(
                                         Text(
                                             "留下你的想法吧",
                                             Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Glyph("edit_outlined", null, 22.dp)
@@ -691,7 +692,7 @@ internal fun DetailPage(
                         ) { (comment, child, expand) ->
                             if (expand)
                                 CommentExpansion(comment.optInt("sub_comment_count")) {
-                                    replies(note, comment.optString("id"))
+                                    activeSubCommentRoot = comment
                                 }
                             else
                                 CommentRow(
@@ -885,6 +886,17 @@ internal fun DetailPage(
                     },
                 )
             }
+        activeSubCommentRoot?.let { root ->
+            SubCommentsSheet(
+                state = state,
+                note = note,
+                root = root,
+                dismiss = { activeSubCommentRoot = null },
+                gallery = gallery,
+                profile = profile,
+                onCommentAdded = { loadComments(true) },
+            )
+        }
     }
 }
 
@@ -899,7 +911,7 @@ internal fun DetailCommentPrompt() {
         Text(
             "说点什么…",
             Modifier.weight(1f),
-            fontSize = 13.5.sp,
+            fontSize = 13.sp,
             maxLines = 1,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
