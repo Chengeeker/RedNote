@@ -298,6 +298,8 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
         val hostedBackdrop = galleryMotion?.flight?.sourceBackdrop?.takeIf {
             galleryMotion.hasFlight && it.coordinates?.isAttached == true
         }
+        val settledGalleryBackdrop = (currentScreen.route as? Route.Content)?.page
+            ?.let { it as? Page.Gallery }?.flight?.sourceBackdrop
         val detailHostedTransition = galleryMotion?.page is Page.Detail && hostedBackdrop != null
         val galleryHostedTransition = galleryMotion?.page is Page.Gallery && hostedBackdrop != null
         SideEffect {
@@ -311,7 +313,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                         drawRect(Color.Black.copy(alpha = t))
                         drawGalleryFlightImage(motion, progress, hostedBackdrop.origin)
                     }
-                    backdrop.galleryScrim = 0f
+                    if (hostedBackdrop !== backdrop) backdrop.galleryScrim = 0f
                 } else {
                     hostedBackdrop.galleryScrim = t
                     backdrop.galleryScrim = t
@@ -319,14 +321,24 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                         { drawGalleryFlightImage(motion, progress, hostedBackdrop.origin) }
                     } else null
                 }
+            } else if (settledGalleryBackdrop != null) {
+                settledGalleryBackdrop.galleryScrim = 1f
+                settledGalleryBackdrop.galleryFlight = null
+                if (settledGalleryBackdrop !== backdrop) backdrop.galleryScrim = 0f
             } else {
                 backdrop.galleryScrim = 0f
             }
         }
-        DisposableEffect(hostedBackdrop, backdrop) {
+        DisposableEffect(hostedBackdrop, settledGalleryBackdrop, backdrop) {
             onDispose {
                 hostedBackdrop?.galleryFlight = null
-                hostedBackdrop?.galleryScrim = 0f
+                if (hostedBackdrop != null && hostedBackdrop !== settledGalleryBackdrop) {
+                    hostedBackdrop.galleryScrim = 0f
+                }
+                if (settledGalleryBackdrop != null) {
+                    settledGalleryBackdrop.galleryFlight = null
+                    settledGalleryBackdrop.galleryScrim = 0f
+                }
                 backdrop.galleryScrim = 0f
             }
         }

@@ -38,7 +38,10 @@ internal fun FrostedDiscoveryLayout(
 
     Box {
         Box(
-            Modifier.onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+            Modifier.onGloballyPositioned {
+                backdrop.coordinates = it
+                backdrop.origin = it.positionInRoot()
+            }
                 .drawWithContent {
                     val flight = backdrop.galleryFlight
                     source.record {
