@@ -296,7 +296,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
     val flightProgress = activeRedirect?.reversal?.progress?.asState()
         val activeFlightProgress = flightProgress ?: galleryMotion?.progress
         val hostedBackdrop = galleryMotion?.flight?.sourceBackdrop?.takeIf {
-            galleryMotion.hasFlight && it.coordinates?.isAttached == true
+            galleryMotion.anchor != null && galleryMotion.image != null && it.coordinates?.isAttached == true
         }
         val settledGalleryBackdrop = (currentScreen.route as? Route.Content)?.page
             ?.let { it as? Page.Gallery }?.flight?.sourceBackdrop
@@ -746,7 +746,7 @@ internal fun RedApp(state: RedState, activity: MainActivity) {
                                                 else if (forward) 240 else 190
                                             if (media) {
                                                 val hostedDetail = ((if (forward) targetState else initialState).route as? Route.Content)?.page.let {
-                                                    it is Page.Detail && it.flight?.sourceBackdrop?.coordinates?.isAttached == true
+                                                    it is Page.Detail && it.flight?.opening != null && it.flight.sourceBackdrop?.coordinates?.isAttached == true
                                                 }
                                                 if (hostedDetail)
                                                     (androidx.compose.animation.EnterTransition.None togetherWith

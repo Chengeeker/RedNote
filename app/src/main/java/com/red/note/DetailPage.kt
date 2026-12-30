@@ -86,6 +86,7 @@ internal fun DetailPage(
     var target by rememberSaveable { mutableStateOf("") }
     var replyAuthor by rememberSaveable { mutableStateOf("") }
     var activeSubCommentRoot by remember { mutableStateOf<JSONObject?>(null) }
+    var subCommentsRefresh by remember { mutableIntStateOf(0) }
     var followed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as MainActivity
@@ -424,7 +425,9 @@ internal fun DetailPage(
                                         .background(androidx.compose.ui.graphics.Color.Black)
                                         .onGloballyPositioned {
                                             sourceLayout.value = it
-                                            imageFrame = it.galleryViewport()
+                                            val frame = it.galleryViewport()
+                                            imageFrame = frame
+                                            if (pager.currentPage == 0) entryFlight?.viewport = frame
                                         }
                                 ) {
                                     HorizontalPager(
@@ -872,6 +875,23 @@ internal fun DetailPage(
                 header()
             }
         }
+        activeSubCommentRoot?.let { root ->
+            SubCommentsSheet(
+                state = state,
+                note = note,
+                root = root,
+                refreshKey = subCommentsRefresh,
+                dismiss = { activeSubCommentRoot = null },
+                onReply = { id, name ->
+                    target = id
+                    replyAuthor = name
+                    editorRevision++
+                    editor = true
+                },
+                gallery = gallery,
+                profile = profile,
+            )
+        }
         if (editor)
             key(editorRevision) {
                 CommentEditor(
@@ -882,21 +902,17 @@ internal fun DetailPage(
                     { editor = false },
                     {
                         state.adjustComments(note, 1)
+                        activeSubCommentRoot?.let { root ->
+                            val rootId = root.optString("id")
+                            state.jsonLists.remove(
+                                "subComments:${JSONObject(note.args + ("rootId" to rootId))}"
+                            )
+                            subCommentsRefresh++
+                        }
                         loadComments(true)
                     },
                 )
             }
-        activeSubCommentRoot?.let { root ->
-            SubCommentsSheet(
-                state = state,
-                note = note,
-                root = root,
-                dismiss = { activeSubCommentRoot = null },
-                gallery = gallery,
-                profile = profile,
-                onCommentAdded = { loadComments(true) },
-            )
-        }
     }
 }
 
