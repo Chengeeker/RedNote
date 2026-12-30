@@ -734,12 +734,12 @@ internal fun DetailPage(
                                 }
                             else if (failed != null)
                                 Failure(failed.failure, "评论加载失败") { loadComments(failed.reset) }
-                            else if (!loading && error == null && !more)
+                            else if (!loading && error == null && !more && comments.isEmpty())
                                 Box(
                                     Modifier.fillMaxWidth().padding(16.dp),
                                     contentAlignment = androidx.compose.ui.Alignment.Center,
                                 ) {
-                                    Text(if (comments.isEmpty()) "暂无评论" else "评论已全部加载")
+                                    Text("暂无评论")
                                 }
                         }
                     }

@@ -95,12 +95,14 @@ internal fun CommentRow(
         }
     }
     Row(
-        Modifier.padding(
-            start = if (child) 68.dp else 16.dp,
-            end = 16.dp,
-            top = if (child) 10.dp else 12.dp,
-            bottom = if (child) 0.dp else 10.dp,
-        )
+        Modifier.fillMaxWidth()
+            .clickable(onClick = tapAction { reply(id, name) })
+            .padding(
+                start = if (child) 68.dp else 16.dp,
+                end = 16.dp,
+                top = if (child) 10.dp else 12.dp,
+                bottom = if (child) 0.dp else 10.dp,
+            )
     ) {
         val avatarSize = if (child) 30.dp else 40.dp
         Box(
@@ -504,7 +506,7 @@ internal fun SubCommentsSheet(
                     Surface(
                         Modifier.weight(1f)
                             .height(42.dp)
-                            .clickable { onReply(rootId, rootAuthor) },
+                            .clickable(onClick = tapAction { onReply(rootId, rootAuthor) }),
                         shape = RoundedCornerShape(21.dp),
                         color = colors.surfaceContainerHigh,
                     ) {

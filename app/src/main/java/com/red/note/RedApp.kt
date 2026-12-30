@@ -684,7 +684,6 @@ internal fun NoteFeed(
                     failed != null -> Failure(failed.failure, "内容加载失败") { load(failed.reset) }
                     notes.isEmpty() -> EmptyContent("暂时没有内容")
                     more -> TextButton(onClick = tapAction { load() }) { Text("加载更多") }
-                    else -> Text("没有更多内容", Modifier.padding(16.dp))
                 }
             }
         }
